@@ -27,7 +27,7 @@ import { isPremium, onEntitlementChange, refreshEntitlement, purchasePremium, re
          getOfferings, isMockBilling, setMockPremium, getOwnedSkins, addOwnedSkin,
          canUseTheme, canUseOrbSkin, canUseBlastSkin, PREMIUM_BENEFITS } from "./premium.js";
 import { submitScore, fetchLeaderboard, LEADERBOARD_ENABLED } from "./leaderboard.js";
-import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings } from "./matrix.js";
+import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings, setMatrixGlow } from "./matrix.js";
 import { initMagma, drawMagma, stopMagma, magmaSettings as lavaRainSettings } from "./magma.js";
 
 const $ = s => document.querySelector(s);
@@ -258,10 +258,24 @@ function init() {
     e.currentTarget.textContent = matrixSettings.rainOn ? "RAIN: ON" : "RAIN: OFF";
     matrixSettings.rainOn ? drawMatrix() : stopMatrix();
   });
-  document.getElementById("toggleSymbols")?.addEventListener("click", e => {
-    matrixSettings.japaneseOn = !matrixSettings.japaneseOn;
-    e.currentTarget.textContent = matrixSettings.japaneseOn ? "MODE: KANJI" : "MODE: BINARY";
+  const MATRIX_MODE_KEY = "neon_matrix_mode", MATRIX_MODES = ["kanji", "binary", "mixed"];
+  const applyMatrixMode = m => {
+    matrixSettings.mode = MATRIX_MODES.includes(m) ? m : "kanji";
+    matrixSettings.japaneseOn = matrixSettings.mode !== "binary";
+    localStorage.setItem(MATRIX_MODE_KEY, matrixSettings.mode);
+    const b = document.getElementById("toggleSymbols");
+    if (b) b.textContent = "MODE: " + matrixSettings.mode.toUpperCase();
+  };
+  applyMatrixMode(localStorage.getItem(MATRIX_MODE_KEY) || "kanji");
+  document.getElementById("toggleSymbols")?.addEventListener("click", () => {
+    applyMatrixMode(MATRIX_MODES[(MATRIX_MODES.indexOf(matrixSettings.mode) + 1) % MATRIX_MODES.length]);
+    track("matrix_mode", { mode: matrixSettings.mode });
   });
+  const RAIN_GLOW_KEY = "neon_rain_glow";
+  const rgEl = document.getElementById("rainGlow"), rgVal = document.getElementById("rainGlowVal");
+  const applyRainGlow = v => { setMatrixGlow(v); if (rgEl) rgEl.value = v; if (rgVal) rgVal.textContent = v + "%"; };
+  applyRainGlow(parseInt(localStorage.getItem(RAIN_GLOW_KEY) ?? "40", 10) || 40);
+  rgEl?.addEventListener("input", () => { localStorage.setItem(RAIN_GLOW_KEY, rgEl.value); applyRainGlow(parseInt(rgEl.value, 10)); });
   document.getElementById("toggleFlash")?.addEventListener("click", e => {
     matrixSettings.flashOn = !matrixSettings.flashOn;
     e.currentTarget.classList.toggle("active", matrixSettings.flashOn);
@@ -420,6 +434,17 @@ function initPremiumUI() {
   const applyBoardStyle = s => { document.body.classList.toggle("board-wire", s !== "tiles"); localStorage.setItem(bsKey, s); document.querySelectorAll(".chips[data-for=boardStyle] .chip").forEach(ch => ch.classList.toggle("active", ch.dataset.value === s)); gpu?.applyTheme(); refitBoard(); };
   applyBoardStyle(localStorage.getItem(bsKey) || "tiles");   // default: the original tile board; "wire" is the optional lines look
   document.querySelectorAll(".chips[data-for=gfxTier] .chip").forEach(ch => ch.addEventListener("click", () => { localStorage.setItem(GFX_KEY, ch.dataset.value); applyGfx(); perfTourAdvance(); }));
+  const bsEl = document.getElementById("blastSpeed"), bsVal = document.getElementById("blastSpeedVal");
+  if (bsEl) {
+    bsEl.value = blastSpeed(); bsVal.textContent = blastSpeed() + "%";
+    bsEl.addEventListener("input", () => { localStorage.setItem(BLAST_KEY, bsEl.value); bsVal.textContent = bsEl.value + "%"; track("blast_speed", { value: bsEl.value }); });
+  }
+  const cgEl = document.getElementById("cellGap"), cgVal = document.getElementById("cellGapVal");
+  applyCellGap(cellGap());
+  if (cgEl) {
+    cgEl.value = cellGap(); cgVal.textContent = cellGap() + "px";
+    cgEl.addEventListener("input", () => { localStorage.setItem(GAP_KEY, cgEl.value); cgVal.textContent = cgEl.value + "px"; applyCellGap(parseInt(cgEl.value, 10)); });
+  }
   document.getElementById("sidebarToggle")?.addEventListener("click", () => setTimeout(perfTourOnSettingsOpen, 350));
   document.getElementById("menuSettingsBtn")?.addEventListener("click", () => setTimeout(perfTourOnSettingsOpen, 350));
   document.getElementById("closeSidebar")?.addEventListener("click", perfTourEnd);
@@ -1221,7 +1246,7 @@ function setCellSize(c, r) {
   const cs = getComputedStyle(container);
   const bs = getComputedStyle(boardEl);
   const px = v => parseFloat(v) || 0;
-  const gap = gpu ? 4 : (px(bs.columnGap || bs.gap) || 4);
+  const gap = gpu ? cellGap() : (px(bs.columnGap || bs.gap) || 4);
   const rect = container.getBoundingClientRect();
   const availW = rect.width  - px(cs.paddingLeft) - px(cs.paddingRight)
                - px(bs.paddingLeft) - px(bs.paddingRight) - px(bs.borderLeftWidth) - px(bs.borderRightWidth);
@@ -1238,7 +1263,7 @@ function setCellSize(c, r) {
   lastCellSize = size;
   document.documentElement.style.setProperty('--cell-w', size + 'px');
   document.documentElement.style.setProperty('--cell-h', size + 'px');
-  if (gpu && gpu.rows && gpu.size !== size) gpu.resize(size);
+  if (gpu && gpu.rows && (gpu.size !== size || gpu.gap !== gap)) gpu.resize(size);
 }
 function refitBoard() {
   cancelAnimationFrame(_fitRaf);
@@ -1598,8 +1623,34 @@ function applyGfx() {
   applyTheme(currentThemeId());                    // low: theme canvases stop; high: restart
   track("gfx_tier", { setting: gfxSetting(), resolved: t });
 }
+// ── BLAST SPEED ───────────────────────────────────────────────────────────────
+// Settings slider 0–100%. 100% = the tuned wave delays below; 0% = 8x slower so
+// every hop of a chain is watchable. Purely visual: the result of a chain never
+// changes, and in online rooms each player sees their own speed.
+const BLAST_KEY = "neon_blast_speed";
+function blastSpeed() {
+  const v = parseInt(localStorage.getItem(BLAST_KEY) ?? "100", 10);
+  return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 100;
+}
+function blastFactor() { return 1 + ((100 - blastSpeed()) / 100) * 7; }   // 100% = 1x, 0% = 8x slower
+
+// ── BOARD GAP ─────────────────────────────────────────────────────────────────
+// Settings slider 0–12 px between cells (default 4). One CSS variable drives the
+// DOM board; the GPU renderer reads the same variable when it lays cells out.
+const GAP_KEY = "neon_cell_gap";
+function cellGap() {
+  const v = parseInt(localStorage.getItem(GAP_KEY) ?? "4", 10);
+  return Number.isFinite(v) ? Math.min(12, Math.max(0, v)) : 4;
+}
+function applyCellGap(px) {
+  document.documentElement.style.setProperty("--cell-gap", px + "px");
+  if (gpu && gpu.rows) gpu.resize(lastCellSize);     // re-lay cells with the new gap
+  refitBoard();                                      // cell size may change to keep the board on screen
+}
 function gfxWaveDelays() {
-  return window.__gfxTier === "low" ? [70, 30, 12] : window.__gfxTier === "high" ? [40, 16, 8] : [50, 20, 8];
+  const base = window.__gfxTier === "low" ? [70, 30, 12] : window.__gfxTier === "high" ? [40, 16, 8] : [50, 20, 8];
+  const f = blastFactor();
+  return base.map(d => Math.round(d * f));
 }
 // ── PERFORMANCE ADVISOR ───────────────────────────────────────────────────────
 // If a chain visibly stutters on this device, gently guide the player (once):

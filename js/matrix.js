@@ -9,10 +9,23 @@ let speedLimit = 5; // INCREASE this to make rain SLOWER (1 = Max speed, 3 = Chi
 
 export const matrixSettings = {
     rainOn: true,
-    japaneseOn: true,
+    japaneseOn: true,          // kept for old callers; `mode` is the source of truth
+    mode: "kanji",             // "kanji" | "binary" | "mixed"
     flashOn: true,
     isFlashing: false
 };
+
+/** Rain brightness 10–100 (%). Applied as canvas opacity so the board stays readable. */
+export function setMatrixGlow(pct) {
+    const v = Math.min(100, Math.max(10, Number(pct) || 40));
+    canvas.style.opacity = String(v / 100);
+}
+
+function pickChar() {
+    const m = matrixSettings.mode || (matrixSettings.japaneseOn ? "kanji" : "binary");
+    const set = m === "binary" ? binary : m === "kanji" ? japanese : (Math.random() < 0.5 ? binary : japanese);
+    return set.charAt(Math.floor(Math.random() * set.length));
+}
 
 const binary = "01";
 const japanese = "アァカサタナハマヤャラワガザダバパイィキシチニヒミリヰギジヂビピウゥクスツヌフムユュルグズヅブプエェケセテネヘメレヱゲゼデベペオォコソトノホモヨョロヲゴゾドボポヴッン";
@@ -67,8 +80,7 @@ export function drawMatrix() {
     ctx.font = fontSize + "px monospace";
 
     for (let i = 0; i < window.drops.length; i += (lowGfx ? 2 : 1)) {  // Low: half the rain columns
-        const charset = matrixSettings.japaneseOn ? japanese : binary;
-        const text = charset.charAt(Math.floor(Math.random() * charset.length));
+        const text = pickChar();
         ctx.fillText(text, i * fontSize, window.drops[i] * fontSize);
         
         if (window.drops[i] * fontSize > canvas.height && Math.random() > 0.975) {

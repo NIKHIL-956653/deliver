@@ -133,6 +133,8 @@
           <button id="toggleRain" class="matrix-btn active">RAIN: ON</button>
           <button id="toggleSymbols" class="matrix-btn">MODE: KANJI</button>
           <button id="toggleFlash" class="matrix-btn active">FLASH: ON</button>
+          <div class="sidebar-header" style="margin-top:6px">RAIN GLOW <span id="rainGlowVal" style="float:right">40%</span></div>
+          <input type="range" id="rainGlow" min="10" max="100" step="5" value="40" style="width:100%">
         </div>
         <div id="cyberpunkSidebarControls" class="system-controls" style="display: none;">
           <div class="sidebar-header">CYBERLINK HUD</div>
@@ -167,6 +169,14 @@
             <button type="button" class="chip" data-value="med">Medium</button>
             <button type="button" class="chip" data-value="high">Ultra</button>
           </div>
+        </div>
+        <div class="ss-section" id="blastSection">
+          <div class="sidebar-header">BLAST SPEED <span id="blastSpeedVal" style="float:right">100%</span></div>
+          <input type="range" id="blastSpeed" min="0" max="100" step="5" value="100" style="width:100%">
+        </div>
+        <div class="ss-section" id="gapSection">
+          <div class="sidebar-header">BOARD GAP <span id="cellGapVal" style="float:right">4px</span></div>
+          <input type="range" id="cellGap" min="0" max="12" step="1" value="4" style="width:100%">
         </div>
         <div class="ss-section">
           <div class="sidebar-header">AI SPEED</div>

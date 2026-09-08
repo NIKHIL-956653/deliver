@@ -7,22 +7,13 @@ const el = (t, c, attrs = {}) => {
   return n;
 };
 
-// CAPACITY LOGIC
-// A cell explodes when it holds as many orbs as it has NEIGHBOURS. Pass the
-// board and it counts real ones, so blocked squares and custom board shapes
-// behave correctly (previously it guessed from the rectangle, which meant a
-// cell beside a blocked square needed 4 orbs but had only 3 places to send
-// them — one orb vanished every explosion). On a plain rectangular board the
-// two paths give identical numbers, so normal play is unchanged.
-export const capacity = (x, y, rows, cols, board) => {
-  if (board) {
-    let n = 0;
-    if (x > 0        && board[y][x - 1] && !board[y][x - 1].isBlocked) n++;
-    if (x < cols - 1 && board[y][x + 1] && !board[y][x + 1].isBlocked) n++;
-    if (y > 0        && board[y - 1][x] && !board[y - 1][x].isBlocked) n++;
-    if (y < rows - 1 && board[y + 1][x] && !board[y + 1][x].isBlocked) n++;
-    return n === 0 ? 99 : n;         // isolated cell can never fire (editor prevents these)
-  }
+// CAPACITY LOGIC — the classic rule, always by position on the board:
+//   corner = 2 orbs, edge = 3, middle = 4. Walls (blocked cells) do NOT lower a
+//   cell's capacity; an orb sent into a wall is simply absorbed. This is what
+//   players expect: v14 counted open neighbours instead, so a middle cell beside
+//   two walls blew up at 2 orbs and looked like a bug. `board` is accepted (and
+//   ignored) so every caller keeps the same signature.
+export const capacity = (x, y, rows, cols, _board) => {
   const edges = (y === 0) + (y === rows - 1) + (x === 0) + (x === cols - 1);
   return edges === 2 ? 2 : edges === 1 ? 3 : 4;
 };

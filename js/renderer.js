@@ -212,7 +212,8 @@ export class GPUBoard {
 
   _setSize(size) {
     this.size = size;
-    this.gap = 4;
+    const g = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cell-gap"));
+    this.gap = Number.isFinite(g) ? g : 4;
     const w = this.cols * size + (this.cols - 1) * this.gap;
     const h = this.rows * size + (this.rows - 1) * this.gap;
     this.app.renderer.resize(w, h);

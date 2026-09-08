@@ -169,7 +169,7 @@ select, .btn, input[type="color"] { background: #101318; color: #eaf2ff; border:
 
 /* --- BOARD & CELLS --- */
 .board { 
-    display: grid; gap: 4px; padding: 8px; border-radius: 18px; 
+    display: grid; gap: var(--cell-gap, 4px); padding: 8px; border-radius: 18px; 
     background: var(--board-bg); border: 1px solid var(--border-color); 
     box-shadow: 0 0 22px var(--glow); margin: auto; touch-action: none;
     animation: boardPulse 1.6s ease-in-out infinite; 
@@ -2142,7 +2142,7 @@ body.colorblind-mode .cell.owned::after {
    ═══════════════════════════════════════════════════════════════════════════ */
 body.board-wire #board, body.board-wire .board {
   background: transparent !important; border: none !important; box-shadow: none !important;
-  padding: 0 !important; gap: 0 !important; border-radius: 0 !important; animation: none !important;
+  padding: 0 !important; gap: var(--cell-gap, 4px) !important; border-radius: 0 !important; animation: none !important;
   backdrop-filter: none !important; overflow: visible;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 55%, transparent));
 }
