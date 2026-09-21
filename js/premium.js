@@ -17,7 +17,7 @@ export const FREE_ORB_SKINS   = ["default"];
 export const FREE_BLAST_SKINS = ["default"];
 
 export const PREMIUM_BENEFITS = [
-  { icon: "🎨", text: "All 12 visual themes" },
+  { icon: "🎨", text: "All 18 visual themes" },
   { icon: "🔮", text: "Every orb & blast skin" },
   { icon: "🚫", text: "No ads — hints & skips without watching" },
   { icon: "🛡️", text: "Streak shield: miss a day, keep your streak" },

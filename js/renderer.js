@@ -11,6 +11,8 @@
 
 /* global PIXI */
 
+import { makeSkinArt, orbSkinMode } from "./orbskins.js";
+
 function webglAvailable() {
   try {
     const c = document.createElement("canvas");
@@ -143,6 +145,7 @@ export class GPUBoard {
     this.theme = { cellBg: 0x151515, cellBgA: 1, border: 0x333333, borderA: 0.6, primary: 0x47f2ff, wire: false };
     this.hintCell = null; this.lastMoveCell = null; this.pulseOwner = -1; this.players = [];
     this.t = 0;
+    this.skinId = "default"; this.skin = null;   // active orb skin + its textures
 
     const dprCap = (window.__gfxTier === "low") ? 1 : (window.__gfxTier === "high" ? 2 : 1.5);
     this.app = new PIXI.Application({
@@ -179,7 +182,7 @@ export class GPUBoard {
 
   mount() { if (!this.app.view.parentElement) this.host.appendChild(this.app.view); }
   unmount() { this.app.view.remove(); }
-  destroy() { this.app.destroy(true, { children: true, texture: true, baseTexture: true }); }
+  destroy() { this._destroySkinTex(); this.app.destroy(true, { children: true, texture: true, baseTexture: true }); }
 
   // ── grid ───────────────────────────────────────────────────────────────────
   build(rows, cols, size) {
@@ -224,6 +227,34 @@ export class GPUBoard {
       else t?.destroy?.(true);
     }
     this.tex = makeTextures(this.app, size);
+    this._buildSkinTex();
+  }
+
+  // ── orb skins ──────────────────────────────────────────────────────────────
+  setOrbSkin(id) {
+    if (this.skinId === (id || "default")) return;
+    this.skinId = id || "default";
+    this._buildSkinTex();
+    if (this.rows) this.refreshAll();
+  }
+
+  _destroySkinTex() {
+    if (!this.skin) return;
+    const kill = t => t?.destroy?.(true);
+    if (this.skin.faces) this.skin.faces.forEach(f => { kill(f.base); kill(f.detail); });
+    else { kill(this.skin.base); kill(this.skin.detail); }
+    this.skin = null;
+  }
+
+  _buildSkinTex() {
+    this._destroySkinTex();
+    const px = Math.max(24, Math.round(this.size * 1.2)) * 2;   // 2x for crisp downscale
+    const art = makeSkinArt(this.skinId, px);
+    if (!art) return;                                            // default: built-in orb
+    const T = c => PIXI.Texture.from(c);
+    this.skin = art.faces
+      ? { mode: "counter", faces: art.faces.map(f => ({ base: T(f.base), detail: T(f.detail) })) }
+      : { mode: "orb", base: T(art.base), detail: T(art.detail) };
   }
 
   resize(size) {
@@ -302,10 +333,11 @@ export class GPUBoard {
     const mkWrap = () => {
       const wrap = new PIXI.Container();
       const s = new PIXI.Sprite(this.tex.orb); s.anchor.set(0.5);
+      const d = new PIXI.Sprite(PIXI.Texture.EMPTY); d.anchor.set(0.5); d.visible = false;  // skin detail, untinted
       const m = new PIXI.Sprite(this.tex.marks[0]); m.anchor.set(0.5); m.visible = false;
-      wrap.addChild(s, m);
+      wrap.addChild(s, d, m);
       wrap.visible = false;
-      return { wrap, s, m };
+      return { wrap, s, d, m };
     };
     const o1 = mkWrap(), o2 = mkWrap();
     const bomb = new PIXI.Sprite(this.tex.bomb); bomb.anchor.set(0.5); bomb.visible = false;
@@ -339,14 +371,45 @@ export class GPUBoard {
     const setOrb = (o, scale, px) => {
       o.wrap.visible = true;
       o.wrap.x = px;
+      const sk = this.skin && this.skin.mode === "orb" ? this.skin : null;
+      o.s.texture = sk ? sk.base : this.tex.orb;
       o.s.width = o.s.height = this.size * scale * oS;
       o.s.tint = tint;
+      o.d.visible = !!sk;
+      if (sk) {
+        o.d.texture = sk.detail;
+        o.d.width = o.d.height = this.size * scale * oS;
+      }
       o.m.visible = cb;
       if (cb) {
         o.m.texture = markTex;
         o.m.width = o.m.height = this.size * scale * oS * 0.6;
       }
     };
+
+    // Counter skins (dice / billiard / atom): ONE face shows the count itself.
+    if (this.skin && this.skin.mode === "counter") {
+      const face = this.skin.faces[Math.min(4, Math.max(1, data.count)) - 1];
+      P.o2.wrap.visible = P.bomb.visible = false;
+      const o = P.o1;
+      o.wrap.visible = true; o.wrap.x = 0;
+      o.s.texture = face.base;
+      o.s.width = o.s.height = this.size * 0.86 * oS;
+      o.s.tint = tint;
+      o.d.visible = true;
+      o.d.texture = face.detail;
+      o.d.width = o.d.height = this.size * 0.86 * oS;
+      o.m.visible = cb;
+      if (cb) { o.m.texture = markTex; o.m.width = o.m.height = this.size * 0.32 * oS; }
+      const hot = data.count >= 3;                       // fuse spark still warns
+      P.spark.visible = hot;
+      if (hot) {
+        P.spark.position.set(this.size * 0.3, -this.size * 0.34);
+        P.spark.width = P.spark.height = this.size * 0.24;
+      }
+      P.bmark.visible = false;
+      return;
+    }
 
     if (data.count >= 3) {
       P.o1.wrap.visible = P.o2.wrap.visible = false;
@@ -385,7 +448,14 @@ export class GPUBoard {
     this.pool = [];
     for (let i = 0; i < cap; i++) {
       const s = new PIXI.Sprite(this.tex.orb);
-      s.anchor.set(0.5); s.visible = false;
+      s.anchor.set(0.5);
+      // Park every idle particle: invisible, transparent, zero-size and off-canvas.
+      // A pooled sprite left at its defaults sits at (0,0) — the board's top-left
+      // corner — at full texture size and untinted, which is a white orb ghosting
+      // out of that corner if it is ever drawn before its first burst().
+      s.visible = false; s.alpha = 0;
+      s.width = s.height = 0;
+      s.position.set(-9999, -9999);
       this.pcont.addChild(s);
       this.pool.push({ s, life: 0, vx: 0, vy: 0, decay: 0.02 });
     }
@@ -404,6 +474,7 @@ export class GPUBoard {
       const p = this.pool[this.pHead];
       const a = Math.random() * Math.PI * 2, v = 1.6 + Math.random() * 3.4;
       p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+      p.grav = 0.14; p.drag = 0.985;
       p.life = 1; p.decay = 0.02 + Math.random() * 0.025;
       const sz = Math.max(3, this.size * (0.09 + Math.random() * 0.06));
       p.s.width = p.s.height = sz;
@@ -414,15 +485,46 @@ export class GPUBoard {
 
   _tickParticles(dt) {
     if (!this.pool) return;
+    const S = (window.__blastTime || 1) * dt;          // blast-speed timescale
     for (const p of this.pool) {
       if (p.life <= 0) continue;
-      p.life -= p.decay * dt;
-      if (p.life <= 0) { p.s.visible = false; continue; }
-      p.s.x += p.vx * dt;
-      p.s.y += p.vy * dt;
-      p.vy += 0.14 * dt;                 // gravity
-      p.vx *= 0.985; p.vy *= 0.985;
+      p.life -= p.decay * S;
+      if (p.life <= 0) { p.s.visible = false; p.s.alpha = 0; p.s.position.set(-9999, -9999); continue; }
+      p.s.x += p.vx * S;
+      p.s.y += p.vy * S;
+      p.vy += (p.grav ?? 0.14) * S;      // comets fly straight: grav 0
+      const dr = p.drag ?? 0.985;
+      p.vx *= dr; p.vy *= dr;
       p.s.alpha = p.life;
+    }
+  }
+
+  /**
+   * Orb comets: on an explosion, one bright head + two tail sparks fly from the
+   * exploding cell to each neighbour it feeds. targets = [[x,y], ...] cell coords.
+   */
+  flyOrbs(x, y, targets, colorStr) {
+    this._ensureParticles();
+    const step = this.size + this.gap;
+    const sx = x * step + this.size / 2, sy = y * step + this.size / 2;
+    const tint = cssColor(colorStr);
+    const F = 9;                                        // ~9 ticks of flight at 100%
+    for (const [txc, tyc] of targets) {
+      const dx = (txc * step + this.size / 2) - sx, dy = (tyc * step + this.size / 2) - sy;
+      for (let k = 0; k < 3; k++) {                     // head + two lagging tail sparks
+        this.pHead = (this.pHead + 1) % this.pool.length;
+        const p = this.pool[this.pHead];
+        const lag = k === 0 ? 1 : k === 1 ? 0.82 : 0.66;
+        p.vx = (dx / F) * lag; p.vy = (dy / F) * lag;
+        p.grav = 0; p.drag = 1;
+        p.life = 1; p.decay = 1 / F;
+        const sz = this.size * (k === 0 ? 0.3 : 0.14);
+        p.s.width = p.s.height = sz;
+        p.s.tint = k === 0 ? tint : 0xffffff;
+        p.s.alpha = k === 0 ? 1 : 0.6;
+        p.s.visible = true;
+        p.s.position.set(sx, sy);
+      }
     }
   }
 
@@ -468,7 +570,7 @@ export class GPUBoard {
     const low = window.__gfxTier === "low";
     for (const c of this.cells) {
       if (!c) continue;
-      if (c.popT > 0) { c.popT = Math.max(0, c.popT - dt * 0.12); c.root.scale.set(1 + 0.14 * Math.sin(Math.PI * (1 - c.popT))); }
+      if (c.popT > 0) { c.popT = Math.max(0, c.popT - dt * 0.12 * (window.__blastTime || 1)); c.root.scale.set(1 + 0.14 * Math.sin(Math.PI * (1 - c.popT))); }
       else if (c.pressT > 0) { c.root.scale.set(0.9); }
       else if (c.root.scale.x !== 1) c.root.scale.set(1);
       if (!low && c.state.count >= 3 && c.spark) {

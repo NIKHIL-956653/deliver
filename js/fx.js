@@ -27,6 +27,14 @@ document.body.appendChild(flashOverlay);
 // PARTICLE SYSTEM DATA
 let particles = [];
 let rings = [];   // For Shockwave blast skin
+let arcs = [];    // Lightning arcs between chaining cells
+
+// Blast-speed timescale (game.js sets window.__blastTime from the Settings
+// slider: 1 = full speed, 0.125 = 8x slow motion). Motion, decay and stagger
+// delays all stretch by it, so slow motion is real slow motion — the same
+// animation, longer — not just longer pauses.
+const TS = () => window.__blastTime || 1;
+const stag = ms => ms / TS();
 const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 // Cap the backing-store resolution: a 3× phone screen is ~9× the pixels of 1× for
@@ -59,7 +67,7 @@ function ensureFXLoop() {
 }
 function updateFX() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!particles.length && !rings.length) {
+    if (!particles.length && !rings.length && !arcs.length) {
         if (++fxIdleFrames > 2) { fxRunning = false; return; }   // one extra clear, then sleep
         requestAnimationFrame(updateFX);
         return;
@@ -67,10 +75,11 @@ function updateFX() {
     fxIdleFrames = 0;
 
     // --- Shockwave rings ---
+    const S = TS();
     for (let i = rings.length - 1; i >= 0; i--) {
         const rng = rings[i];
-        rng.r += rng.speed;
-        rng.life -= rng.decay;
+        rng.r += rng.speed * S;
+        rng.life -= rng.decay * S;
         if (rng.life <= 0) { rings.splice(i, 1); continue; }
         ctx.globalAlpha = rng.life;
         ctx.strokeStyle = rng.color;
@@ -82,13 +91,34 @@ function updateFX() {
         ctx.stroke();
     }
 
+    // --- Lightning arcs ---
+    for (let i = arcs.length - 1; i >= 0; i--) {
+        const a = arcs[i];
+        a.life -= a.decay * S;
+        if (a.life <= 0) { arcs.splice(i, 1); continue; }
+        if (--a.jitterIn <= 0) { a.pts = jitterArc(a.x1, a.y1, a.x2, a.y2); a.jitterIn = 3; }
+        ctx.globalAlpha = Math.min(1, a.life * 1.4);
+        ctx.strokeStyle = a.color;
+        ctx.lineWidth = 2.4;
+        ctx.shadowBlur = isMobile ? 0 : 12;
+        ctx.shadowColor = a.color;
+        ctx.beginPath();
+        a.pts.forEach(([px, py], k) => k ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+        ctx.stroke();
+        ctx.lineWidth = 1;                              // white core
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+    }
+
     // --- Standard particles ---
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.life -= p.decay;
-        p.size *= 0.96;
+        p.x += p.vx * S;
+        p.y += p.vy * S;
+        if (p.wob) p.x += Math.sin((p.wobT += p.wob * S)) * 0.6;   // bubbles wobble
+        if (p.g) p.vy += p.g * S;                                    // lava falls
+        p.life -= p.decay * S;
+        p.size *= 1 - 0.04 * S;
 
         if (p.life <= 0) {
             particles.splice(i, 1);
@@ -100,9 +130,32 @@ function updateFX() {
         ctx.shadowBlur = isMobile ? 0 : 10;
         ctx.shadowColor = p.color;
 
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
+        if (p.char) {                                    // glyph particles (Matrix)
+            ctx.font = `${Math.max(8, p.size * 3)}px monospace`;
+            ctx.fillText(p.char, p.x, p.y);
+        } else if (p.shard) {                            // elongated shard (Ice)
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = Math.max(1, p.size * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - p.vx * 2.4, p.y - p.vy * 2.4);
+            ctx.stroke();
+        } else if (p.heart) {                            // ♥ (Love orb blast)
+            const r = p.size;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y + r);
+            ctx.bezierCurveTo(p.x - r * 1.6, p.y - r * 0.3, p.x - r * 0.6, p.y - r * 1.5, p.x, p.y - r * 0.5);
+            ctx.bezierCurveTo(p.x + r * 0.6, p.y - r * 1.5, p.x + r * 1.6, p.y - r * 0.3, p.x, p.y + r);
+            ctx.fill();
+        } else if (p.ringP) {                            // hollow bubble (Ocean)
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.stroke();
+        } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
     }
 
     ctx.shadowBlur = 0;
@@ -110,7 +163,7 @@ function updateFX() {
     requestAnimationFrame(updateFX);
 }
 // Wrap the arrays' push so every spawner automatically wakes the loop and respects the cap.
-for (const arr of [particles, rings]) {
+for (const arr of [particles, rings, arcs]) {
     const push = arr.push.bind(arr);
     arr.push = (...items) => {
         if (arr === particles && particles.length + items.length > maxParticles()) particles.splice(0, items.length);
@@ -203,7 +256,7 @@ export function spawnShockwave(x, y, color) {
     config.forEach(c => {
         setTimeout(() => {
             rings.push({ x, y, r: 4, speed: c.speed, width: c.width, color: c.color, life: 1.0, decay: c.decay });
-        }, c.delay);
+        }, stag(c.delay));
     });
 }
 
@@ -258,7 +311,7 @@ export function spawnVoidCollapse(x, y, color) {
                 decay: 0.035
             });
         }
-    }, 80);
+    }, stag(80));
 }
 
 // ── BLAST SKIN: PULSE ─────────────────────────────────────────────────────────
@@ -295,7 +348,7 @@ export function spawnPulse(x, y, color) {
         flashOverlay.style.backgroundColor = color;
         flashOverlay.style.opacity = '0.20';
         setTimeout(() => { flashOverlay.style.opacity = '0'; }, 80);
-    }, 230);
+    }, stag(230));
 }
 
 // ── BLAST SKIN: RIPPLE ────────────────────────────────────────────────────────
@@ -311,7 +364,7 @@ export function spawnRipple(x, y, color) {
     config.forEach(c => {
         setTimeout(() => {
             rings.push({ x, y, r: 2, speed: c.speed, width: c.width, color: c.color, life: c.life, decay: c.decay });
-        }, c.delay);
+        }, stag(c.delay));
     });
     // No flash — purely gentle ripple with no impact
 }
@@ -364,7 +417,7 @@ export function spawnMegaBlast(x, y, color) {
     ringConfig.forEach(c => {
         setTimeout(() => {
             rings.push({ x, y, r: 6, speed: c.speed, width: c.width, color: c.color, life: 1.0, decay: c.decay });
-        }, c.delay);
+        }, stag(c.delay));
     });
 
     // Phase 3: massive particle burst — 40 desktop / 20 mobile
@@ -385,7 +438,83 @@ export function spawnMegaBlast(x, y, color) {
     }
 
     // Phase 4: second shake 150ms later — double rumble for weight
-    setTimeout(() => triggerShake(), 150);
+    setTimeout(() => triggerShake(), stag(150));
+}
+
+// ── LIGHTNING ARCS — chain waves link up ─────────────────────────────────────
+// A jagged bolt from a cell that just blew to a cell it set off. game.js calls
+// this per wave (capped) so long chains read as one connected event.
+function jitterArc(x1, y1, x2, y2) {
+    const pts = [[x1, y1]];
+    const n = 6, dx = (x2 - x1) / n, dy = (y2 - y1) / n;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;   // normal for side-jitter
+    for (let i = 1; i < n; i++) {
+        const j = (Math.random() - 0.5) * Math.min(18, len * 0.22);
+        pts.push([x1 + dx * i + nx * j, y1 + dy * i + ny * j]);
+    }
+    pts.push([x2, y2]);
+    return pts;
+}
+export function spawnArc(x1, y1, x2, y2, color) {
+    arcs.push({ x1, y1, x2, y2, color, pts: jitterArc(x1, y1, x2, y2), jitterIn: 2, life: 1, decay: 0.09 });
+}
+
+// ── BLAST SKIN: ELEMENTAL — matches the active theme ─────────────────────────
+// One skin, many looks: the theme decides the particle. Falls back to sparks.
+export function spawnElemental(x, y, themeId, color) {
+    const t = gfxTier();
+    const n = t === "low" ? 6 : t === "high" ? 18 : 10;
+    const push = extra => {
+        const angle = Math.random() * Math.PI * 2;
+        const vel = 1.5 + Math.random() * 3.5;
+        particles.push({ x, y, vx: Math.cos(angle) * vel, vy: Math.sin(angle) * vel,
+                         size: 3 + Math.random() * 3, color, life: 1, decay: 0.02 + Math.random() * 0.02, ...extra });
+    };
+    switch (themeId) {
+        case "theme-magma":                                   // lava splatter: heavy, falls, orange-white
+            for (let i = 0; i < n; i++) push({ color: i % 3 ? "#ff7a1a" : "#ffe08a", vy: -2 - Math.random() * 3, size: 4 + Math.random() * 4, decay: 0.014, g: 0.12 });
+            break;
+        case "theme-ice":                                     // shatter into shards
+            for (let i = 0; i < n; i++) push({ color: i % 2 ? "#dff6ff" : color, shard: true, decay: 0.03 });
+            break;
+        case "theme-matrix":                                  // glyph scatter
+            for (let i = 0; i < n; i++) push({ color: "#00ff41", char: "01アカサタナ"[Math.floor(Math.random() * 7)], decay: 0.025 });
+            break;
+        case "theme-ocean":                                   // bubbles rise
+            for (let i = 0; i < n; i++) push({ color: "#9ff0ff", ringP: true, vy: -1 - Math.random() * 2, vx: (Math.random() - 0.5) * 1.2, wob: 0.15 + Math.random() * 0.1, wobT: Math.random() * 6, decay: 0.014 });
+            break;
+        case "theme-electric":                                // storm sparks: fast, white-hot, short
+            for (let i = 0; i < n; i++) push({ color: i % 2 ? "#ffffff" : "#ffe066", size: 2 + Math.random() * 2, decay: 0.05 });
+            spawnArc(x - 18, y - 18, x + 18, y + 18, "#cfe3ff");
+            break;
+        case "theme-sakura":                                  // petals drift down
+            for (let i = 0; i < n; i++) push({ color: i % 2 ? "#ffb7d0" : "#ffe4ee", vy: 0.4 + Math.random() * 1.2, vx: (Math.random() - 0.5) * 2, wob: 0.08, wobT: Math.random() * 6, decay: 0.012 });
+            break;
+        case "theme-synthwave":                               // neon streaks in magenta/cyan
+            for (let i = 0; i < n; i++) push({ color: i % 2 ? "#ff2bd6" : "#2bf0ff", shard: true, decay: 0.028 });
+            break;
+        default:
+            spawnParticles(x, y, color);
+    }
+}
+
+// ── BLAST SKIN: HEARTS — the Love orb's blast (Valentine's pack) ─────────────
+export function spawnHearts(x, y, color) {
+    const t = gfxTier();
+    const n = t === "low" ? 5 : t === "high" ? 14 : 8;
+    for (let i = 0; i < n; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const vel = 1.2 + Math.random() * 2.6;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * vel, vy: Math.sin(angle) * vel - 1.2,   // hearts float up
+            size: 3 + Math.random() * 3,
+            color: i % 3 === 0 ? "#ffffff" : (i % 3 === 1 ? "#ff4d8d" : color),
+            life: 1, decay: 0.016 + Math.random() * 0.012,
+            heart: true, wob: 0.06, wobT: Math.random() * 6,
+        });
+    }
 }
 
 // Victory screen handles Matrix, Cyber, and Magma

@@ -4,7 +4,8 @@ import { playSound, toggleMute } from "./sound.js";
 import { capacity, neighbors, drawCell } from "./board.js";
 import { buildPlayerSettings } from "./player.js";
 import { makeAIMove, getProfessionalHint } from "./ai.js";
-import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRipple, spawnVoidImplosion, spawnMegaBlast, triggerShake, triggerFlash, triggerGlitch, triggerHeat, startCelebration, setBackgroundPulse } from "./fx.js";
+import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRipple, spawnVoidImplosion, spawnMegaBlast, triggerShake, triggerFlash, triggerGlitch, triggerHeat, startCelebration, setBackgroundPulse,
+         spawnArc, spawnElemental, spawnHearts } from "./fx.js";
 import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme,
          isDailyCompleted, completeDailyChallenge, getDailyStreak,
          saveLevelStars, getLevelStars, getAllLevelStars,
@@ -20,6 +21,10 @@ import { track, reportError, timer as trackTimer } from "./analytics.js";
 import { shareResult } from "./sharecard.js";
 import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
+import { startClip, stopClip, hasClip, clipWaves, dropClip, shareClip,
+         clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
+import { remindersSupported, remindersEnabled, setReminders,
+         refreshStreakReminder, nudgeIfAtRisk } from "./notify.js";
 // 🧪 VIRTUAL PVP · TESTING PHASE 1 — remove this import (and all online* hooks) at release
 import { initOnline, onlineActive, onlineMySlot, onlineSendMove, onlineLeave, onlineTurnChanged } from "./online.js";
 window.neonTrack = track;
@@ -29,6 +34,8 @@ import { isPremium, onEntitlementChange, refreshEntitlement, purchasePremium, re
 import { submitScore, fetchLeaderboard, LEADERBOARD_ENABLED } from "./leaderboard.js";
 import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings, setMatrixGlow } from "./matrix.js";
 import { initMagma, drawMagma, stopMagma, magmaSettings as lavaRainSettings } from "./magma.js";
+import { startAmbient, stopAmbient, triggerLightning } from "./ambient.js";
+import { ORB_SKIN_DEFS } from "./orbskins.js";
 
 const $ = s => document.querySelector(s);
 const boardEl = $("#board");
@@ -402,9 +409,15 @@ function init() {
 }
 
 // ── PREMIUM ───────────────────────────────────────────────────────────────────
+// Every theme the game knows. Adding one = a body class here, CSS, a swatch in
+// index.html, and (optionally) an ambient canvas in applyTheme().
+const THEME_IDS = [
+  "theme-matrix", "theme-cyberpunk", "theme-magma", "theme-electric", "theme-ice", "theme-void",
+  "theme-minimal", "theme-flatline", "theme-steampunk", "theme-wood", "theme-metal",
+  "theme-ocean", "theme-synthwave", "theme-crt", "theme-sakura", "theme-blueprint", "theme-amoled",
+];
 function currentThemeId() {
-  return ["theme-matrix","theme-cyberpunk","theme-magma","theme-electric","theme-ice","theme-void","theme-minimal","theme-flatline","theme-steampunk","theme-wood","theme-metal"]
-    .find(c => document.body.classList.contains(c)) || "default";
+  return THEME_IDS.find(c => document.body.classList.contains(c)) || "default";
 }
 // Apply a theme if allowed, else show the paywall. Returns true when applied.
 function tryTheme(t) {
@@ -437,7 +450,8 @@ function initPremiumUI() {
   const bsEl = document.getElementById("blastSpeed"), bsVal = document.getElementById("blastSpeedVal");
   if (bsEl) {
     bsEl.value = blastSpeed(); bsVal.textContent = blastSpeed() + "%";
-    bsEl.addEventListener("input", () => { localStorage.setItem(BLAST_KEY, bsEl.value); bsVal.textContent = bsEl.value + "%"; track("blast_speed", { value: bsEl.value }); });
+    bsEl.addEventListener("input", () => { localStorage.setItem(BLAST_KEY, bsEl.value); bsVal.textContent = bsEl.value + "%"; syncBlastTime(); runSpeedPreview(); });
+    bsEl.addEventListener("change", () => track("blast_speed", { value: bsEl.value }));
   }
   const cgEl = document.getElementById("cellGap"), cgVal = document.getElementById("cellGapVal");
   applyCellGap(cellGap());
@@ -462,6 +476,39 @@ function initPremiumUI() {
     if (!hapticsSupported()) hb.closest(".ss-section").style.display = "none";
     hb.addEventListener("click", () => { setHaptics(!hapticsEnabled()); paintH(); });
     paintH();
+  }
+  // Streak reminder — permission is only ever asked on this tap, never on load.
+  const rb = document.getElementById("streakRemindToggle");
+  if (rb) {
+    const paintR = () => {
+      const on = remindersEnabled();
+      rb.textContent = on ? "REMINDER: ON" : "REMINDER: OFF";
+      rb.classList.toggle("active", on);
+    };
+    if (!remindersSupported()) rb.closest(".ss-section").style.display = "none";
+    rb.addEventListener("click", async () => {
+      rb.disabled = true;
+      const want = !remindersEnabled();
+      const got = await setReminders(want);
+      rb.disabled = false;
+      paintR();
+      if (want && !got) postInfoMsg("Notifications are blocked for this app", "#ff8800", 3000);
+      else if (got) { postInfoMsg("Reminder on", "#00ffcc", 1800); syncStreakReminder(); }
+    });
+    paintR();
+  }
+  // Chain clips — hidden entirely where the browser can't record the canvas.
+  const cb = document.getElementById("clipToggle");
+  if (cb) {
+    const paintC = () => {
+      const on = clipsEnabled();
+      cb.textContent = on ? "CHAIN CLIPS: ON" : "CHAIN CLIPS: OFF";
+      cb.classList.toggle("active", on);
+    };
+    if (!clipsSupported(document.createElement("canvas")))
+      document.getElementById("clipSection").style.display = "none";
+    cb.addEventListener("click", () => { setClipsEnabled(!clipsEnabled()); paintC(); });
+    paintC();
   }
   document.getElementById("premiumBadge")?.addEventListener("click", () => { if (!isPremium()) openPaywall("menu"); });
   document.getElementById("paywallClose")?.addEventListener("click", closePaywall);
@@ -541,8 +588,7 @@ function openSidebar() {
     document.getElementById("magmaSidebarControls").style.display = "block";
 
   // Sync sidebar theme dropdown with current theme
-  const current = ["theme-matrix","theme-cyberpunk","theme-magma","theme-electric","theme-ice","theme-void","theme-minimal","theme-flatline","theme-steampunk","theme-wood","theme-metal"]
-    .find(c => document.body.classList.contains(c)) || "default";
+  const current = currentThemeId();
   const sidebarThemeSelect = document.getElementById("sidebarThemeSelect");
   if (sidebarThemeSelect) sidebarThemeSelect.value = current;
 }
@@ -550,15 +596,11 @@ function openSidebar() {
 function applyTheme(t) {
   track("theme_apply", { theme: t });
   setTimeout(() => gpu?.applyTheme(), 0);
-  document.body.classList.remove(
-    "theme-cyberpunk", "theme-magma", "theme-matrix",
-    "theme-electric", "theme-ice", "theme-void", "theme-minimal",
-    "theme-flatline", "theme-steampunk", "theme-wood", "theme-metal",
-    "scanlines-active", "lava-active"
-  );
+  document.body.classList.remove(...THEME_IDS, "scanlines-active", "lava-active");
 
   stopMatrix();
   stopMagma();
+  stopAmbient();
 
   if (t === "theme-matrix") {
     document.body.classList.add("theme-matrix");
@@ -574,7 +616,19 @@ function applyTheme(t) {
       lavaRainSettings.rainOn = true;
       drawMagma();
     }
-  } else if (["theme-electric","theme-ice","theme-void","theme-minimal","theme-flatline","theme-steampunk","theme-wood","theme-metal"].includes(t)) {
+  } else if (t === "theme-electric") {                 // Storm: rain + lightning on big waves
+    document.body.classList.add(t);
+    startAmbient("rain");
+  } else if (t === "theme-ocean") {
+    document.body.classList.add(t);
+    startAmbient("bubbles");
+  } else if (t === "theme-sakura") {
+    document.body.classList.add(t);
+    startAmbient("petals");
+  } else if (t === "theme-synthwave") {
+    document.body.classList.add(t);
+    startAmbient("stars");
+  } else if (THEME_IDS.includes(t)) {
     document.body.classList.add(t);
   }
 }
@@ -718,6 +772,24 @@ document.addEventListener("chainmarch:achievement", e => {
   postInfoMsg(`🏆 ${title}\n${desc}`, "#ffd700", 3500);
 });
 
+// ── LIVE ×N COUNTER — punches bigger with every wave ─────────────────────────
+let _waveHideT = 0;
+function showWaveCounter(n, color) {
+  const el = document.getElementById("waveCounter");
+  if (!el) return;
+  clearTimeout(_waveHideT);
+  el.textContent = `×${n}`;
+  el.style.color = color;
+  el.style.setProperty("--punch", String(1 + Math.min(1.2, n * 0.09)));
+  el.classList.remove("punch");
+  void el.offsetWidth;                                 // restart the punch animation
+  el.classList.add("show", "punch");
+}
+function hideWaveCounter(ms) {
+  clearTimeout(_waveHideT);
+  _waveHideT = setTimeout(() => document.getElementById("waveCounter")?.classList.remove("show"), ms);
+}
+
 // ── CHAIN REACTION COUNTER ────────────────────────────────────────────────────
 function showChainBadge(waveCount) {
   if (current !== 0) return;
@@ -733,7 +805,7 @@ function showChainBadge(waveCount) {
   else if (waveCount >= 5)  { unlockAchievement("combo_5",  "Chain Reaction!","Triggered a 5+ wave combo");           grantXP(20); }
   else if (waveCount >= 3)  { unlockAchievement("combo_3",  "First Chain",    "Triggered your first 3+ wave chain");  grantXP(10); }
 
-  postInfoMsg(`⚡ ×${waveCount} chain`, tierColors[tierIdx], 2000);
+  if (waveCount >= 10) postInfoMsg(`⚡ ×${waveCount} chain`, tierColors[tierIdx], 2000);   // the live counter shows the rest
 }
 
 // ── XP & RANK ────────────────────────────────────────────────────────────────
@@ -1141,18 +1213,17 @@ function openAchievementModal() {
 }
 
 // ── ORB SKINS ─────────────────────────────────────────────────────────────────
-const SKINS = [
-  { id: "default",       label: "Classic",  preview: "🔵", coinPrice: 0   },
-  { id: "skin-fire",     label: "Fire",     preview: "🔴", coinPrice: 200 },
-  { id: "skin-ice",      label: "Ice",      preview: "🩵", coinPrice: 400 },
-  { id: "skin-electric", label: "Electric", preview: "💚", coinPrice: 600 },
-];
+// Definitions live in orbskins.js next to the artwork. The GPU renderer draws
+// them; the body class stays for the DOM fallback's CSS tints.
+const SKINS = ORB_SKIN_DEFS;
 
 function applySkin(skinId) {
   if (!canUseOrbSkin(skinId)) { openPaywall("skin", skinId); return; }
-  document.body.classList.remove("skin-fire", "skin-ice", "skin-electric");
+  document.body.classList.remove(...SKINS.map(s => s.id).filter(id => id !== "default"));
   if (skinId && skinId !== "default") document.body.classList.add(skinId);
   saveSkin(skinId);
+  gpu?.setOrbSkin(skinId);
+  track("orb_skin", { skin: skinId });
   renderSkinSelector(); // refresh active state
 }
 
@@ -1199,6 +1270,8 @@ const BLAST_SKINS = [
   { id: "pulse",          label: "Pulse",      preview: "💓" },
   { id: "ripple",         label: "Ripple",     preview: "〰️" },
   { id: "void-implosion", label: "Implosion",  preview: "🕳️" },
+  { id: "elemental",      label: "Elemental",  preview: "🌋" },   // takes the active theme's element
+  { id: "hearts",         label: "Hearts",     preview: "💗" },   // Valentine's pack
 ];
 
 function applyBlastSkin(skinId) {
@@ -1233,6 +1306,8 @@ function spawnBlast(x, y, color) {
   else if (skin === "pulse")     spawnPulse(x, y, color);
   else if (skin === "ripple")    spawnRipple(x, y, color);
   else if (skin === "void-implosion") spawnVoidImplosion(x, y, color);
+  else if (skin === "elemental") spawnElemental(x, y, currentThemeId(), color);
+  else if (skin === "hearts")    spawnHearts(x, y, color);
   else                           spawnParticles(x, y, color);
 }
 
@@ -1559,12 +1634,68 @@ async function makeMove(x, y) {
   paintCell(x, y);
   firstMove[current] = true;
 
+  // Film the board from the moment the orb lands. stopClip() throws the footage
+  // away unless the chain turns out to be worth keeping.
+  dropClip();
+  if (gpu && current === 0 && !isReplaying) startClip(gpu.app.view);
+
   resolving = true;
   try { await resolveReactions(); } finally { resolving = false; }
+  await stopClip(lastChainWaves);
+  if (hasClip()) offerChainClip();
 
   updateScores();
 
   if (playing && !checkWin()) advanceTurn();
+}
+
+// ── STREAK REMINDERS ─────────────────────────────────────────────────────────
+// One place that knows the current streak, so the Android schedule and the web
+// nudge never disagree with what the HUD is showing.
+function syncStreakReminder() {
+  try {
+    const streak = getDailyStreak();
+    const done = isDailyCompleted();
+    refreshStreakReminder(streak, done);
+    nudgeIfAtRisk(streak, done);
+  } catch (e) { console.warn("[notify]", e?.message || e); }
+}
+
+// ── CHAIN CLIPS ──────────────────────────────────────────────────────────────
+// How many waves the last chain ran for, so makeMove knows whether the footage
+// it just recorded is worth offering.
+let lastChainWaves = 0;
+
+/**
+ * A chain big enough to film just finished. Slide up a bar offering the clip;
+ * it leaves on its own if the player ignores it, and never blocks the next move.
+ */
+function offerChainClip() {
+  document.getElementById("clipBar")?.remove();
+  const bar = document.createElement("div");
+  bar.id = "clipBar";
+  bar.className = "clip-bar";
+  bar.innerHTML =
+    `<span class="clip-txt">⚡ ×${clipWaves()} chain — keep the clip?</span>` +
+    `<button type="button" class="clip-go">Save / Share</button>` +
+    `<button type="button" class="clip-no" aria-label="Dismiss">✕</button>`;
+  document.body.appendChild(bar);
+  requestAnimationFrame(() => bar.classList.add("show"));
+
+  const close = () => { bar.classList.remove("show"); setTimeout(() => bar.remove(), 300); };
+  const timeout = setTimeout(close, 9000);
+
+  bar.querySelector(".clip-no").onclick = () => { clearTimeout(timeout); dropClip(); close(); };
+  bar.querySelector(".clip-go").onclick = async () => {
+    clearTimeout(timeout);
+    const btn = bar.querySelector(".clip-go");
+    btn.disabled = true; btn.textContent = "Preparing…";
+    const how = await shareClip();
+    track("chain_clip", { waves: clipWaves(), how });
+    close();
+    if (how === "saved") postInfoMsg("Clip saved to your downloads", "#00ffcc", 2600);
+    else if (how === "shared") postInfoMsg("Clip shared", "#00ffcc", 2000);
+  };
 }
 
 // ── RENDERER (GPU sprites via PixiJS, DOM as automatic fallback) ─────────────
@@ -1579,6 +1710,7 @@ function initGPU() {
       else if (playing && !resolving && playerTypes[current]?.type !== "ai") haptic("error");
     });
     document.body.classList.add("gpu-on");
+    gpu.setOrbSkin(getSavedSkin());
     window.__gpu = gpu;                    // debug handle (console + automated tests)
     track("renderer", { mode: "gpu" });
   } catch (e) {
@@ -1634,6 +1766,60 @@ function blastSpeed() {
 }
 function blastFactor() { return 1 + ((100 - blastSpeed()) / 100) * 7; }   // 100% = 1x, 0% = 8x slower
 
+// The slider used to stretch only the pause BETWEEN waves; the blasts themselves
+// still snapped at full speed. Now one timescale is shared with renderer.js
+// (pops, sparks, comets) and fx.js (rings, particles, stagger delays), so 10%
+// really is a chain in slow motion. Mega chains dip it further for their finale.
+let slowMoBoost = 1;
+function syncBlastTime() { window.__blastTime = slowMoBoost / blastFactor(); }
+let _megaT = 0;
+function megaSlowMo(ms) {
+  slowMoBoost = 0.3; syncBlastTime();
+  boardEl?.parentElement?.classList.add("megazoom");
+  clearTimeout(_megaT);
+  _megaT = setTimeout(() => { slowMoBoost = 1; syncBlastTime(); boardEl?.parentElement?.classList.remove("megazoom"); }, ms);
+}
+syncBlastTime();
+
+// Sample chain: three cells blow up one after another at the slider's speed,
+// using the player's actual blast skin, so the number on the slider is a feeling.
+let _pvT = [];
+function runSpeedPreview() {
+  const box = document.getElementById("speedPreview");
+  if (!box) return;
+  _pvT.forEach(clearTimeout); _pvT = [];
+  box.classList.add("show");
+  document.getElementById("speedPreviewPct").textContent = blastSpeed() + "%";
+  const cells = [...box.querySelectorAll(".spv-cell")];
+  cells.forEach(c => c.classList.remove("boom"));
+  const hop = Math.max(170, gfxWaveDelays()[0] + 130);
+  const dur = Math.round(260 * blastFactor());
+  const colors = ["#ff4455", "#00ffcc", "#ffd700"];
+  cells.forEach((c, i) => {
+    c.style.setProperty("--boom-dur", dur + "ms");
+    _pvT.push(setTimeout(() => {
+      c.classList.add("boom");
+      const r = c.getBoundingClientRect();
+      previewBlast(r.left + r.width / 2, r.top + r.height / 2, colors[i]);
+      playSound("explode");
+    }, 260 + i * hop));
+  });
+  _pvT.push(setTimeout(() => box.classList.remove("show"), 260 + 2 * hop + dur + 1500));
+}
+// Like spawnBlast, but the default skin draws on the full-screen fx canvas —
+// the GPU board's own sparks would land inside the board, not in the popup.
+function previewBlast(x, y, color) {
+  const skin = getSavedBlastSkin();
+  if (skin === "shockwave")           spawnShockwave(x, y, color);
+  else if (skin === "void")           spawnVoidCollapse(x, y, color);
+  else if (skin === "pulse")          spawnPulse(x, y, color);
+  else if (skin === "ripple")         spawnRipple(x, y, color);
+  else if (skin === "void-implosion") spawnVoidImplosion(x, y, color);
+  else if (skin === "elemental")      spawnElemental(x, y, currentThemeId(), color);
+  else if (skin === "hearts")         spawnHearts(x, y, color);
+  else                                spawnParticles(x, y, color);
+}
+
 // ── BOARD GAP ─────────────────────────────────────────────────────────────────
 // Settings slider 0–12 px between cells (default 4). One CSS variable drives the
 // DOM board; the GPU renderer reads the same variable when it lays cells out.
@@ -1649,7 +1835,7 @@ function applyCellGap(px) {
 }
 function gfxWaveDelays() {
   const base = window.__gfxTier === "low" ? [70, 30, 12] : window.__gfxTier === "high" ? [40, 16, 8] : [50, 20, 8];
-  const f = blastFactor();
+  const f = blastFactor() / slowMoBoost;
   return base.map(d => Math.round(d * f));
 }
 // ── PERFORMANCE ADVISOR ───────────────────────────────────────────────────────
@@ -1838,6 +2024,11 @@ async function resolveReactions() {
   const color = players[current].color;
   const MAX_BURSTS = gfxBurstCap();
 
+  let prevBursts = [];                       // last wave's burst points → lightning arcs
+  let megaFired = false;
+  const storm = document.body.classList.contains("theme-electric");
+  const lowGfx = window.__gfxTier === "low";
+
   // Cell centres don't move during a chain — measure lazily, once per cell.
   const centres = new Map();
   const centreOf = (x, y) => {
@@ -1870,11 +2061,17 @@ async function resolveReactions() {
     totalBlast += wave.length;
     q.length = 0;
     if (!wave.length) { findExplosions(); continue; }
+    if (storm && (wave.length >= 3 || waveCount % 5 === 0)) triggerLightning();
+    if (!megaFired && totalBlast >= 13 && !isReplaying) { megaFired = true; megaSlowMo(1500); }
 
     // 1) READ phase — measure before any DOM write
     const showFX = wave.length <= 10 || waveCount % 3 === 0;
     const step = Math.max(1, Math.ceil(wave.length / MAX_BURSTS));
     const bursts = showFX ? wave.filter((_, i) => i % step === 0).map(([x, y]) => centreOf(x, y)) : [];
+
+    // Orb comets launch from every exploder toward the cells it feeds (GPU, not low tier)
+    if (gpu && !lowGfx && wave.length <= 8)
+      for (const [x, y] of wave) gpu.flyOrbs(x, y, neighbors(x, y, rows, cols, board), color);
 
     // 2) MODEL phase — apply every explosion in the wave
     const dirty = new Set();
@@ -1898,6 +2095,16 @@ async function resolveReactions() {
       else boardEl.children[y * cols + x]?.classList.add("pop");
     }
     for (const [bx, by] of bursts) spawnBlast(bx, by, color);
+    // Lightning arcs: link up to three of this wave's blasts to the nearest blast of the last wave
+    if (!lowGfx && waveCount >= 2 && prevBursts.length && bursts.length) {
+      for (const [bx, by] of bursts.slice(0, 3)) {
+        let best = prevBursts[0], bd = Infinity;
+        for (const pb of prevBursts) { const d = (pb[0] - bx) ** 2 + (pb[1] - by) ** 2; if (d < bd) { bd = d; best = pb; } }
+        if (bd < 260 * 260) spawnArc(best[0], best[1], bx, by, color);
+      }
+    }
+    if (bursts.length) prevBursts = bursts;
+    if (waveCount >= 2) showWaveCounter(waveCount, color);
     playSound("explode");                       // throttled inside sound.js
     haptic("explode", Math.min(1, wave.length / 6));
 
@@ -1913,6 +2120,8 @@ async function resolveReactions() {
   }
 
   maybePerfAdvisor(badWaves, waveCount);
+  hideWaveCounter(waveCount >= 8 ? 1400 : 700);
+  lastChainWaves = waveCount;               // makeMove uses this to judge the clip
   if (waveCount >= 3) showChainBadge(waveCount);
   if (totalBlast >= 13) {
     const br = (gpu ? gpu.app.view : boardEl).getBoundingClientRect();
@@ -2515,6 +2724,7 @@ function showSagaWin() {
   if (isDailyMode) {
     const streak = completeDailyChallenge();
     grantXP(100);
+    syncStreakReminder();          // streak just moved — re-arm tonight's reminder
     const totalDailies = getDailyCompletionCount();
     unlockAchievement("first_daily", "Daily Challenger", "Completed your first daily challenge");
     if (totalDailies >= 5)
@@ -3000,3 +3210,4 @@ initOnline({
 // ─────────────────────────────────────────────────────────────────────────────
 
 init();
+syncStreakReminder();              // arm Android reminder / nudge a web streak at risk
