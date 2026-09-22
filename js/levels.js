@@ -3375,6 +3375,567 @@ export const SAGA_LEVELS = [
             { x: 8, y: 4, player: 1, count: 3 },
             { x: 5, y: 6, player: 1, count: 3 }
         ]
+    },
+
+    // ══════════════════════════════════════════════════════════════════════
+    // THE GAUNTLET — Levels 106–135 (after The Overlord)
+    // Compact boards only (nothing past 7×8 / 6×9). Wall geometry is the
+    // puzzle: chains stop at walls and orbs thrown into them are absorbed.
+    // Every level AI-playtested: 3 games vs the shipped enemy (skill 0.65
+    // with the v9 exhaustion curve) — all winnable; pars set from those runs.
+    // ══════════════════════════════════════════════════════════════════════
+
+    // ─── THE GAUNTLET CH.1 — RUINS ──────────────────────
+
+    // ── LEVEL 106 ─────────────────────────────────────────
+    {
+        id: 115,
+        name: "Broken Courtyard",
+        description: "The Overlord fell, but his walls did not. Fight in the rubble.",
+        rows: 5, cols: 5, par: 22,
+        blockedCells: [[2,1],[2,3]],
+        presetOrbs: [
+            { x: 2, y: 4, player: 0, count: 1 },
+            { x: 1, y: 4, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 107 ─────────────────────────────────────────
+    {
+        id: 116,
+        name: "The Cloister",
+        description: "A walled garden with two doors. They hold both.",
+        rows: 5, cols: 6, par: 22,
+        blockedCells: [[1,2],[2,2],[3,2],[4,2]],
+        presetOrbs: [
+            { x: 2, y: 4, player: 0, count: 1 },
+            { x: 3, y: 4, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 108 ─────────────────────────────────────────
+    {
+        id: 117,
+        name: "Rat Run",
+        description: "Two rooms, one crack in the wall. Whoever owns the crack owns the fight.",
+        rows: 6, cols: 6, par: 24,
+        blockedCells: [[0,2],[1,2],[2,2],[4,2],[5,2]],
+        presetOrbs: [
+            { x: 0, y: 5, player: 0, count: 1 },
+            { x: 5, y: 5, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 1, y: 1, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 109 ─────────────────────────────────────────
+    {
+        id: 118,
+        name: "Fallen Cross",
+        description: "A collapsed watchtower splits the field four ways.",
+        rows: 6, cols: 6, par: 24,
+        blockedCells: [[2,2],[3,2],[2,3],[3,3]],
+        presetOrbs: [
+            { x: 0, y: 5, player: 0, count: 1 },
+            { x: 0, y: 4, player: 0, count: 1 },
+            { x: 5, y: 0, player: 1, count: 1 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 5, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 110 ─────────────────────────────────────────
+    {
+        id: 119,
+        name: "Sappers' Trench",
+        description: "Their trench swallows every chain you send across. Go around.",
+        rows: 6, cols: 6, par: 29,
+        blockedCells: [[1,3],[2,3],[3,3],[4,3],[5,3]],
+        presetOrbs: [
+            { x: 3, y: 5, player: 0, count: 1 },
+            { x: 4, y: 5, player: 0, count: 1 },
+            { x: 3, y: 1, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 111 ─────────────────────────────────────────
+    {
+        id: 120,
+        name: "Twin Wells",
+        description: "Two pits of theirs, one narrow bridge of yours.",
+        rows: 6, cols: 7, par: 29,
+        blockedCells: [[1,1],[1,2],[5,1],[5,2],[1,4],[5,4]],
+        presetOrbs: [
+            { x: 3, y: 5, player: 0, count: 2 },
+            { x: 3, y: 4, player: 0, count: 1 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 3, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 112 — BOSS ─────────────────────────────────────────
+    {
+        id: 121, isBoss: true,
+        name: "The Warden",
+        description: "He waits in a bunker with one gate. Storm it — or starve it.",
+        rows: 7, cols: 7, par: 29,
+        blockedCells: [[2,1],[3,1],[4,1],[2,2],[4,2],[2,3],[4,3]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 2, y: 6, player: 0, count: 1 },
+            { x: 4, y: 6, player: 0, count: 1 },
+            { x: 3, y: 2, player: 1, count: 3 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 0, y: 3, player: 1, count: 1 },
+            { x: 6, y: 3, player: 1, count: 1 }
+        ]
+    },
+
+    // ─── THE GAUNTLET CH.2 — LABYRINTH ──────────────────
+
+    // ── LEVEL 113 ─────────────────────────────────────────
+    {
+        id: 122,
+        name: "Switchback",
+        description: "The corridor doubles back on itself. So do they.",
+        rows: 7, cols: 6, par: 34,
+        blockedCells: [[1,1],[2,1],[3,1],[4,1],[5,1],[1,3],[2,3],[3,3],[4,3],[1,5],[2,5],[3,5],[4,5],[5,5]],
+        presetOrbs: [
+            { x: 0, y: 0, player: 0, count: 1 },
+            { x: 1, y: 0, player: 0, count: 1 },
+            { x: 5, y: 6, player: 1, count: 1 },
+            { x: 4, y: 6, player: 1, count: 2 },
+            { x: 5, y: 4, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 114 ─────────────────────────────────────────
+    {
+        id: 123,
+        name: "Gallery of Doors",
+        description: "Three doorways in one long wall. Only one is worth taking.",
+        rows: 7, cols: 7, par: 30,
+        blockedCells: [[0,3],[2,3],[3,3],[5,3],[6,3]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 3, y: 5, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 1, y: 1, player: 1, count: 2 },
+            { x: 5, y: 1, player: 1, count: 2 },
+            { x: 6, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 115 ─────────────────────────────────────────
+    {
+        id: 124,
+        name: "Four Pillars",
+        description: "An old throne room. The pillars eat careless chains.",
+        rows: 7, cols: 7, par: 27,
+        blockedCells: [[1,1],[5,1],[1,5],[5,5]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 0, y: 6, player: 0, count: 1 },
+            { x: 6, y: 6, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 3, y: 3, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 116 ─────────────────────────────────────────
+    {
+        id: 125,
+        name: "The Comb",
+        description: "Teeth of stone. Every lane is a separate little war.",
+        rows: 7, cols: 7, par: 31,
+        blockedCells: [[1,0],[1,1],[1,2],[3,4],[3,5],[3,6],[5,0],[5,1],[5,2]],
+        presetOrbs: [
+            { x: 0, y: 6, player: 0, count: 1 },
+            { x: 6, y: 6, player: 0, count: 1 },
+            { x: 1, y: 6, player: 0, count: 1 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 117 ─────────────────────────────────────────
+    {
+        id: 126,
+        name: "Kill Box",
+        description: "An open square ringed by slits. They shoot inward from all sides.",
+        rows: 7, cols: 7, par: 31,
+        blockedCells: [[2,2],[4,2],[2,4],[4,4]],
+        presetOrbs: [
+            { x: 3, y: 3, player: 0, count: 2 },
+            { x: 3, y: 4, player: 0, count: 1 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 0, y: 6, player: 1, count: 1 },
+            { x: 6, y: 6, player: 1, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 3, player: 1, count: 1 },
+            { x: 6, y: 3, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 118 ─────────────────────────────────────────
+    {
+        id: 127,
+        name: "Undertow",
+        description: "The safe ground is a lie — the walls funnel everything to them.",
+        rows: 8, cols: 6, par: 32,
+        blockedCells: [[1,2],[4,2],[2,4],[3,4],[1,6],[4,6]],
+        presetOrbs: [
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 3, y: 7, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 5, y: 1, player: 1, count: 2 },
+            { x: 2, y: 3, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 119 — BOSS ─────────────────────────────────────────
+    {
+        id: 128, isBoss: true,
+        name: "The Minotaur",
+        description: "A spiral of walls. He knows every turn of it. Now you will too.",
+        rows: 7, cols: 7, par: 38,
+        blockedCells: [[1,1],[2,1],[3,1],[4,1],[5,1],[5,2],[3,3],[4,3],[5,3],[1,3],[2,5],[3,5],[4,5]],
+        presetOrbs: [
+            { x: 0, y: 0, player: 0, count: 1 },
+            { x: 0, y: 1, player: 0, count: 1 },
+            { x: 3, y: 4, player: 1, count: 3 },
+            { x: 2, y: 4, player: 1, count: 2 },
+            { x: 6, y: 6, player: 1, count: 1 },
+            { x: 0, y: 6, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ─── THE GAUNTLET CH.3 — FOUNDRY ────────────────────
+
+    // ── LEVEL 120 ─────────────────────────────────────────
+    {
+        id: 129,
+        name: "The Anvil",
+        description: "They hammer from above. Be the anvil, then be the hammer.",
+        rows: 7, cols: 7, par: 23,
+        blockedCells: [[2,4],[3,4],[4,4]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 2, y: 6, player: 0, count: 1 },
+            { x: 4, y: 6, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 121 ─────────────────────────────────────────
+    {
+        id: 130,
+        name: "Slag Channels",
+        description: "Three channels pour their strength down at you. Dam one, ride another.",
+        rows: 8, cols: 7, par: 31,
+        blockedCells: [[1,1],[1,2],[1,3],[1,4],[1,5],[5,1],[5,2],[5,3],[5,4],[5,5]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 0, y: 7, player: 0, count: 1 },
+            { x: 6, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 3, y: 2, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 122 ─────────────────────────────────────────
+    {
+        id: 131,
+        name: "Shield Wall",
+        description: "Their line is walls and worse. Crack a corner first.",
+        rows: 7, cols: 7, par: 28,
+        blockedCells: [[1,2],[2,2],[3,2],[4,2],[5,2]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 1, y: 6, player: 0, count: 1 },
+            { x: 5, y: 6, player: 0, count: 1 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 6, y: 1, player: 1, count: 2 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 3, y: 1, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 123 ─────────────────────────────────────────
+    {
+        id: 132,
+        name: "The Bellows",
+        description: "Two chambers breathe through one throat. Time your surge.",
+        rows: 8, cols: 6, par: 27,
+        blockedCells: [[0,3],[1,3],[5,3],[0,4],[1,4],[4,4],[5,4]],
+        presetOrbs: [
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 3, y: 7, player: 0, count: 1 },
+            { x: 2, y: 6, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 1, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 124 ─────────────────────────────────────────
+    {
+        id: 133,
+        name: "Cinder Yard",
+        description: "Scattered slag heaps. Nowhere is truly open, nowhere truly safe.",
+        rows: 7, cols: 7, par: 34,
+        blockedCells: [[1,1],[4,2],[2,4],[5,5],[1,5],[5,1]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 0, y: 6, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 6, y: 3, player: 1, count: 2 },
+            { x: 0, y: 3, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 125 ─────────────────────────────────────────
+    {
+        id: 134,
+        name: "The Vise",
+        description: "Walls on both flanks close the field to a corridor of pain.",
+        rows: 8, cols: 7, par: 32,
+        blockedCells: [[1,2],[1,3],[1,4],[5,2],[5,3],[5,4]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 3, y: 1, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 126 ─────────────────────────────────────────
+    {
+        id: 135,
+        name: "Coke Ovens",
+        description: "Four sealed ovens, four doors. They cook something in every one.",
+        rows: 7, cols: 7, par: 34,
+        blockedCells: [[1,1],[2,1],[4,1],[5,1],[1,3],[5,3],[1,5],[2,5],[4,5],[5,5]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 3, y: 5, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 0, y: 3, player: 1, count: 2 },
+            { x: 6, y: 3, player: 1, count: 2 },
+            { x: 3, y: 2, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 127 — BOSS ─────────────────────────────────────────
+    {
+        id: 136, isBoss: true,
+        name: "The Foreman",
+        description: "He runs the floor from a caged catwalk. Bring the whole foundry down.",
+        rows: 8, cols: 7, par: 35,
+        blockedCells: [[1,2],[2,2],[4,2],[5,2],[1,4],[2,4],[4,4],[5,4],[1,3],[5,3]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 3, player: 1, count: 3 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 0, y: 5, player: 1, count: 2 },
+            { x: 6, y: 5, player: 1, count: 2 }
+        ]
+    },
+
+    // ─── THE GAUNTLET CH.4 — ASCENSION ──────────────────
+
+    // ── LEVEL 128 ─────────────────────────────────────────
+    {
+        id: 137,
+        name: "The Flue",
+        description: "A tall chimney. Heat rises; so must you.",
+        rows: 9, cols: 6, par: 32,
+        blockedCells: [[1,2],[2,2],[3,2],[2,6],[3,6],[4,6]],
+        presetOrbs: [
+            { x: 2, y: 8, player: 0, count: 1 },
+            { x: 3, y: 8, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 3, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 129 ─────────────────────────────────────────
+    {
+        id: 138,
+        name: "Ladder of Ash",
+        description: "Rung after rung, each one held against you.",
+        rows: 9, cols: 6, par: 33,
+        blockedCells: [[0,2],[1,2],[2,2],[3,4],[4,4],[5,4],[0,6],[1,6],[2,6]],
+        presetOrbs: [
+            { x: 2, y: 8, player: 0, count: 1 },
+            { x: 3, y: 8, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 5, y: 1, player: 1, count: 2 },
+            { x: 1, y: 1, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 130 ─────────────────────────────────────────
+    {
+        id: 139,
+        name: "The Cage",
+        description: "You start inside it. That was their first mistake.",
+        rows: 7, cols: 7, par: 27,
+        blockedCells: [[2,4],[4,4],[2,5],[4,5]],
+        presetOrbs: [
+            { x: 3, y: 5, player: 0, count: 2 },
+            { x: 3, y: 6, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 1, y: 1, player: 1, count: 3 },
+            { x: 5, y: 1, player: 1, count: 3 },
+            { x: 3, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 131 ─────────────────────────────────────────
+    {
+        id: 140,
+        name: "Twin Serpents",
+        description: "Two mirrored corridors coil toward each other. Only one gets out.",
+        rows: 8, cols: 7, par: 28,
+        blockedCells: [[1,1],[2,1],[3,1],[3,3],[4,3],[5,3],[1,5],[2,5],[3,5],[5,6],[1,6]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 0, y: 7, player: 0, count: 1 },
+            { x: 6, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 4, y: 2, player: 1, count: 3 },
+            { x: 0, y: 2, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 132 ─────────────────────────────────────────
+    {
+        id: 141,
+        name: "Arrowhead",
+        description: "Their formation is a spear aimed at your heart. Snap the tip.",
+        rows: 8, cols: 7, par: 31,
+        blockedCells: [[3,2],[2,3],[4,3],[1,4],[5,4]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 3, y: 1, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 2 },
+            { x: 4, y: 1, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 133 ─────────────────────────────────────────
+    {
+        id: 142,
+        name: "The Crown",
+        description: "Five points of the old crown, each one a fortress in miniature.",
+        rows: 7, cols: 7, par: 29,
+        blockedCells: [[1,2],[3,2],[5,2],[2,3],[4,3]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 1, y: 6, player: 0, count: 1 },
+            { x: 5, y: 6, player: 0, count: 1 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 6, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 134 ─────────────────────────────────────────
+    {
+        id: 143,
+        name: "Gauntlet Row",
+        description: "One long room, every step contested. The door out is behind them.",
+        rows: 8, cols: 7, par: 31,
+        blockedCells: [[1,2],[5,2],[3,3],[1,5],[5,5]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 0, y: 4, player: 1, count: 1 },
+            { x: 6, y: 4, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 135 — BOSS ─────────────────────────────────────────
+    {
+        id: 144, isBoss: true,
+        name: "The Architect",
+        description: "Every wall in the war was drawn by one hand. Erase it.",
+        rows: 8, cols: 7, par: 29,
+        blockedCells: [[1,1],[5,1],[3,2],[1,4],[5,4],[2,5],[4,5]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 2 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 0, y: 3, player: 1, count: 2 },
+            { x: 6, y: 3, player: 1, count: 2 },
+            { x: 2, y: 3, player: 1, count: 3 },
+            { x: 4, y: 3, player: 1, count: 2 }
+        ]
     }
 
 ];

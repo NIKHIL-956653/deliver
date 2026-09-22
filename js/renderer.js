@@ -124,6 +124,19 @@ function makeTextures(app, size) {
     t.marks.push(PIXI.Texture.from(mc));
   }
 
+  // wall hatch: diagonal strokes, tinted at paint time — walls must be readable
+  // by luminance alone (never colour-only), especially on the walled saga levels.
+  const hs = 48;
+  const hc = document.createElement("canvas"); hc.width = hc.height = hs;
+  const h2 = hc.getContext("2d");
+  h2.strokeStyle = "#ffffff"; h2.lineWidth = 3; h2.lineCap = "round";
+  for (let k = -1; k < 4; k++) {
+    h2.beginPath();
+    h2.moveTo(k * 16 - 8, hs + 4); h2.lineTo(k * 16 + hs - 8, -4);
+    h2.stroke();
+  }
+  t.hatch = PIXI.Texture.from(hc);
+
   const sc = document.createElement("canvas"); sc.width = sc.height = 16;
   const s2 = sc.getContext("2d");
   const sg = s2.createRadialGradient(8, 8, 0, 8, 8, 8);
@@ -201,11 +214,13 @@ export class GPUBoard {
         const bg = mk(this.tex.cell);
         const glow = mk(this.tex.glow); glow.blendMode = PIXI.BLEND_MODES.ADD; glow.visible = false; glow.scale.set((this.size * 1.6) / glow.texture.width);
         const border = mk(this.tex.border);
+        const hatch = mk(this.tex.hatch); hatch.visible = false;
+        hatch.width = hatch.height = this.size * 0.82;
         const lastMv = mk(this.tex.borderThick); lastMv.tint = 0xffd700; lastMv.visible = false;
         const content = new PIXI.Container();
-        root.addChild(glow, bg, border, content, lastMv);
+        root.addChild(glow, bg, hatch, border, content, lastMv);
         this.board.addChild(root);
-        this.cells[y * cols + x] = { root, bg, border, glow, content, lastMv, x, y,
+        this.cells[y * cols + x] = { root, bg, border, hatch, glow, content, lastMv, x, y,
           state: { owner: -1, count: 0, blocked: false, critical: false }, pressT: 0, popT: 0 };
       }
     }
@@ -291,15 +306,18 @@ export class GPUBoard {
     const s = c.state, th = this.theme;
     if (s.hidden) {                       // custom-board hole: no tile, no border
       c.bg.visible = false; c.border.visible = false; c.glow.visible = false;
-      c.lastMv.visible = false;
+      c.lastMv.visible = false; c.hatch.visible = false;
       return;
     }
     c.border.visible = true;
-    if (s.blocked) {
-      c.bg.visible = true; c.bg.tint = 0x0a0a0a; c.bg.alpha = th.wire ? 0.5 : 0.9;
-      c.border.tint = th.border; c.border.alpha = 0.25;
+    if (s.blocked) {                      // wall: dark slab + hatch, readable at a glance
+      c.bg.visible = true; c.bg.tint = 0x14161c; c.bg.alpha = th.wire ? 0.6 : 0.95;
+      c.border.tint = 0x555b66; c.border.alpha = 0.7;
+      c.hatch.visible = true; c.hatch.tint = 0x4a505c; c.hatch.alpha = 0.85;
+      c.glow.visible = false;
       return;
     }
+    c.hatch.visible = false;
     c.bg.visible = !th.wire;
     c.bg.tint = th.cellBg; c.bg.alpha = th.cellBgA;
     if (s.critical) { c.border.tint = 0xff3b3b; c.border.alpha = 1; }
