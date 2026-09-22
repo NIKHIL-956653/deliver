@@ -2731,3 +2731,46 @@ body.theme-electric #ambientCanvas { background: radial-gradient(circle at cente
     .board-container.megazoom { transform: none; }
     body.theme-synthwave::before, body.theme-crt::after, body.theme-ocean .board::before { animation: none; }
 }
+
+/* ── PUZZLE MODE ────────────────────────────────────────────────────────── */
+.puzzle-cta {
+    width: 100%; padding: 13px; border-radius: 12px; cursor: pointer;
+    background: linear-gradient(90deg, rgba(160, 102, 255, 0.16), rgba(0, 255, 204, 0.10));
+    border: 1px solid #a066ff66; color: #d9c8ff;
+    font-weight: 800; letter-spacing: 0.04em; font-size: 0.95rem;
+    transition: border-color 0.2s, transform 0.1s;
+}
+.puzzle-cta:active { transform: scale(0.98); }
+.puzzle-cta:hover { border-color: #a066ff; }
+.puzzle-tag {
+    background: #a066ff; color: #12002a; border-radius: 6px;
+    font-size: 0.62rem; padding: 2px 6px; vertical-align: middle; margin-left: 6px;
+}
+.pz-sub { color: #7d8a9a; font-size: 0.8rem; margin: -6px 0 12px; }
+.pz-moves-tag {
+    display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 8px;
+    background: rgba(160, 102, 255, 0.18); border: 1px solid #a066ff55;
+    color: #d9c8ff; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em;
+}
+.puzzle-hud {
+    position: absolute; top: 58px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; z-index: 60;
+    background: rgba(8, 10, 14, 0.9); border: 1px solid #a066ff55; border-radius: 999px;
+    padding: 6px 8px 6px 14px;
+}
+.ph-label { color: #9aa5b1; font: 700 0.66rem/1 'Courier New', monospace; letter-spacing: 0.14em; }
+.ph-count {
+    color: #fff; font: 900 1.25rem/1 'Courier New', monospace; min-width: 1.2em; text-align: center;
+    text-shadow: 0 0 10px #a066ffaa;
+}
+.ph-count.last-move-warn { color: #ff4455; text-shadow: 0 0 12px #ff4455; animation: ph-pulse 0.8s ease-in-out infinite; }
+@keyframes ph-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.ph-retry {
+    background: none; border: 1px solid #ffffff2e; color: #cfd6de; border-radius: 999px;
+    padding: 5px 11px; font-size: 0.72rem; font-weight: 700; cursor: pointer;
+}
+.ph-retry:hover { border-color: #a066ff; color: #fff; }
+.pz-result { text-align: center; }
+.pz-stars { font-size: 2rem; margin: 6px 0 2px; letter-spacing: 0.1em; }
+.pz-body { color: #9aa5b1; font-size: 0.9rem; margin: 8px 0 16px; }
+@media (max-width: 380px) { .puzzle-hud { top: 54px; } }

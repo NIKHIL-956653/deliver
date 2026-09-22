@@ -383,6 +383,7 @@
       <!-- 🧪 VIRTUAL PVP · TESTING PHASE 1 — remove this button + #vpvpModal at release -->
       <button id="vpvpBtn" class="vpvp-cta">🧪 Virtual PvP <span class="vpvp-tag">TEST</span></button>
       <button id="customBoardBtn" class="custom-cta">🎨 Custom Board</button>
+      <button id="puzzleBtn" class="puzzle-cta">🧩 Puzzle Mode <span class="puzzle-tag">NEW</span></button>
 
       <div id="nextAchHint" class="next-ach-hint"></div>
       <button id="installBtn" class="install-btn" type="button" style="display:none">📲 Install app — play offline</button>
@@ -413,6 +414,11 @@
   </div>
 
   <div id="gameView" class="screen">
+    <div id="puzzleHud" class="puzzle-hud" style="display:none">
+      <span class="ph-label">ORBS LEFT</span>
+      <span id="puzzleMovesLeft" class="ph-count">3</span>
+      <button id="puzzleRetryBtn" class="ph-retry" type="button">↺ Retry</button>
+    </div>
     <div class="game-header">
         <button id="backBtn" class="btn small">⬅ Menu</button>
         <button id="sidebarToggle" class="btn small">⚙️</button>
@@ -524,6 +530,30 @@
       <div id="levelSelectGrid" class="level-select-grid"></div>
       <div class="modal-actions" style="margin-top: 20px;">
         <button id="closeLevelSelectBtn" class="modal-btn secondary">← Back to Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="puzzleSelectModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content level-select-content">
+      <h2 class="modal-title">🧩 Puzzle Mode</h2>
+      <div id="puzzleSelectSub" class="pz-sub"></div>
+      <div id="puzzleSelectGrid" class="level-select-grid"></div>
+      <div class="modal-actions" style="margin-top: 20px;">
+        <button id="closePuzzleSelectBtn" class="modal-btn secondary">← Back to Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="puzzleModal" class="modal-overlay" style="display: none;">
+    <div class="modal-content pz-result">
+      <h2 id="pzTitle" class="modal-title">SOLVED!</h2>
+      <div id="pzStars" class="pz-stars">⭐⭐⭐</div>
+      <p id="pzBody" class="pz-body"></p>
+      <div class="modal-actions">
+        <button id="pzNext" class="modal-btn primary">Next puzzle ▶</button>
+        <button id="pzRetry" class="modal-btn secondary">↺ Retry</button>
+        <button id="pzMenu" class="modal-btn secondary">Menu</button>
       </div>
     </div>
   </div>

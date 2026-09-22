@@ -9,6 +9,7 @@ import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRip
 import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme,
          isDailyCompleted, completeDailyChallenge, getDailyStreak,
          saveLevelStars, getLevelStars, getAllLevelStars,
+         savePuzzleStars, getAllPuzzleStars,
          addXP, getXPInfo, saveSkin, getSavedSkin,
          saveBlastSkin, getSavedBlastSkin,
          getCoins, addCoins, spendCoins,
@@ -16,6 +17,7 @@ import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme
          saveColorblindMode, getColorblindMode,
          saveReplay, getReplays, deleteReplay } from "./storage.js";
 import { SAGA_LEVELS } from "./levels.js";
+import { PUZZLES } from "./puzzles.js";
 import { haptic, hapticsEnabled, setHaptics, hapticsSupported } from "./haptics.js";
 import { track, reportError, timer as trackTimer } from "./analytics.js";
 import { shareResult } from "./sharecard.js";
@@ -153,6 +155,17 @@ function init() {
   });
 
   document.getElementById("dailyChallengeBtn")?.addEventListener("click", startDailyChallenge);
+  document.getElementById("puzzleBtn")?.addEventListener("click", () => {
+    renderPuzzleSelect();
+    document.getElementById("puzzleSelectModal").style.display = "flex";
+  });
+  document.getElementById("closePuzzleSelectBtn")?.addEventListener("click", () => {
+    document.getElementById("puzzleSelectModal").style.display = "none";
+  });
+  document.getElementById("puzzleRetryBtn")?.addEventListener("click", () => startPuzzle(currentPuzzleIdx, true));
+  document.getElementById("pzRetry")?.addEventListener("click", () => startPuzzle(currentPuzzleIdx, true));
+  document.getElementById("pzNext")?.addEventListener("click", () => startPuzzle(currentPuzzleIdx + 1));
+  document.getElementById("pzMenu")?.addEventListener("click", backToMenu);
 
   updateDailyUI();
   updateXPBar();
@@ -663,6 +676,13 @@ function backToMenu() {
   customLayout = null;
   onlineLeave();                                 // 🧪 vpvp: no-op unless in a room
   if (mode === "online") mode = "normal";
+  if (mode === "puzzle") {
+    mode = document.getElementById("gameModeSelect")?.value || "normal";
+    document.getElementById("puzzleHud").style.display = "none";
+    document.getElementById("puzzleModal").style.display = "none";
+    const hb = document.getElementById("hintBtn"); if (hb) hb.style.display = "";
+    document.getElementById("sagaObjective")?.classList.remove("active");
+  }
   if (undoBtn) undoBtn.style.display = "";
   hideLevelComplete();
   playing = false;
@@ -1646,7 +1666,144 @@ async function makeMove(x, y) {
 
   updateScores();
 
+  if (mode === "puzzle") {
+    puzzleMovesLeft--;
+    updatePuzzleHUD();
+    saveMatch();                                  // no-op guard below keeps puzzles out of resume
+    if (playing) checkPuzzleEnd();                // current stays 0 — the charges never move
+    return;
+  }
+
   if (playing && !checkWin()) advanceTurn();
+}
+
+// ── PUZZLE MODE ──────────────────────────────────────────────────────────────
+// The enemy never moves: their orbs are static charges. N placements to leave
+// them with zero orbs. Every shipped puzzle is solver-verified (see puzzles.js).
+let currentPuzzleIdx = -1;
+let puzzleMovesLeft = 0;
+let puzzleRetries = 0;
+
+function puzzleEnemyOrbs() {
+  let n = 0;
+  for (const r of board) for (const c of r) if (c.owner === 1) n += c.count;
+  return n;
+}
+
+function startPuzzle(i, isRetry = false) {
+  const pz = PUZZLES[i];
+  if (!pz) return;
+  closeModal();
+  document.getElementById("puzzleSelectModal").style.display = "none";
+  document.getElementById("puzzleModal").style.display = "none";
+  currentPuzzleIdx = i;
+  puzzleRetries = isRetry ? puzzleRetries + 1 : 0;
+  mode = "puzzle";
+  isDailyMode = false;
+  customLayout = null;
+  track("puzzle_start", { puzzle: pz.id, retry: puzzleRetries });
+
+  document.getElementById("mainMenu").style.display = "none";
+  document.getElementById("gameView")?.classList.add("active");
+  document.getElementById("sagaSkipBtn")?.style.setProperty("display", "none");
+  if (undoBtn) undoBtn.style.display = "none";        // puzzles are commit-and-retry
+  const hb = document.getElementById("hintBtn");
+  if (hb) hb.style.display = "none";                  // the game never prints answers
+
+  rows = pz.rows; cols = pz.cols;
+  players = [{ name: "You", color: "#00ffcc" }, { name: "Charges", color: "#ff4757" }];
+  playerTypes = [{ type: "human" }, { type: "static" }];
+  scores = [0, 0];
+  firstMove = [true, true];
+  current = 0;
+  playing = true; resolving = false;
+  movesMade = 0; playerMoves = 0;
+  history = []; lastMove = null; replayRecord = null;
+  puzzleMovesLeft = pz.moves;
+  levelTimer = trackTimer();
+
+  board = Array.from({ length: rows }, () =>
+    Array.from({ length: cols }, () => ({ owner: -1, count: 0, isBlocked: false })));
+  for (const [bx, by] of pz.blockedCells)
+    if (board[by]?.[bx] !== undefined) board[by][bx].isBlocked = true;
+  for (const o of pz.presetOrbs) { board[o.y][o.x].owner = o.player; board[o.y][o.x].count = o.count; }
+
+  const sagaObj = document.getElementById("sagaObjective");
+  if (sagaObj) { sagaObj.textContent = `🧩 PUZZLE ${i + 1}: ${pz.name}`; sagaObj.classList.add("active"); }
+  document.getElementById("puzzleHud").style.display = "flex";
+  setCellSize(cols, rows);
+  buildBoardDOM();
+  updatePuzzleHUD();
+  updateScores(); paintAll(); refitBoard();
+  if (turnBadge) turnBadge.style.background = players[0].color;
+  statusText.textContent = "Clear every red charge";
+}
+
+function updatePuzzleHUD() {
+  const el = document.getElementById("puzzleMovesLeft");
+  if (!el) return;
+  el.textContent = puzzleMovesLeft;
+  el.classList.toggle("last-move-warn", puzzleMovesLeft === 1);
+}
+
+function endPuzzle(won) {
+  playing = false;
+  const pz = PUZZLES[currentPuzzleIdx];
+  const modal = document.getElementById("puzzleModal");
+  const title = document.getElementById("pzTitle");
+  const starsEl = document.getElementById("pzStars");
+  const body = document.getElementById("pzBody");
+  const nextBtn = document.getElementById("pzNext");
+  track(won ? "puzzle_win" : "puzzle_fail", { puzzle: pz.id, retries: puzzleRetries, movesLeft: puzzleMovesLeft });
+
+  if (won) {
+    const stars = puzzleRetries === 0 ? 3 : puzzleRetries <= 2 ? 2 : 1;
+    const r = savePuzzleStars(pz.id, stars);
+    grantXP(40 + (stars === 3 ? 20 : 0));
+    if (r.first) { addCoins(15); updateCoinDisplay(); }
+    title.textContent = "SOLVED!";
+    starsEl.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+    body.textContent = puzzleRetries === 0 ? "First try. Flawless."
+                     : `Cracked it after ${puzzleRetries} ${puzzleRetries === 1 ? "retry" : "retries"}.`;
+    nextBtn.style.display = currentPuzzleIdx < PUZZLES.length - 1 ? "" : "none";
+  } else {
+    title.textContent = "OUT OF MOVES";
+    starsEl.textContent = "";
+    body.textContent = (puzzleRetries >= 1 && pz.hint) ? `Hint: ${pz.hint}` : "Their charges survived. Study the board and go again.";
+    nextBtn.style.display = "none";
+  }
+  setTimeout(() => { modal.style.display = "flex"; }, won ? 650 : 350);
+}
+
+function checkPuzzleEnd() {
+  if (puzzleEnemyOrbs() === 0) { endPuzzle(true); return true; }
+  if (puzzleMovesLeft <= 0) { endPuzzle(false); return true; }
+  statusText.textContent = puzzleMovesLeft === 1 ? "Last orb — make it count" : "Clear every red charge";
+  return false;
+}
+
+function renderPuzzleSelect() {
+  const grid = document.getElementById("puzzleSelectGrid");
+  if (!grid) return;
+  const allStars = getAllPuzzleStars();
+  grid.innerHTML = "";
+  PUZZLES.forEach((pz, i) => {
+    const btn = document.createElement("button");
+    const st = allStars[pz.id] || 0;
+    btn.className = "level-card" + (st ? " completed" : " current");
+    btn.innerHTML = `
+      <span class="level-icon">${st ? "✓" : "🧩"}</span>
+      <span class="level-num">PUZZLE ${i + 1}</span>
+      <span class="level-name">${pz.name}</span>
+      <span class="pz-moves-tag">${pz.moves} move${pz.moves > 1 ? "s" : ""}</span>
+      ${st ? `<span class="level-stars">${"⭐".repeat(st)}${"☆".repeat(3 - st)}</span>` : ""}
+    `;
+    btn.addEventListener("click", () => startPuzzle(i));
+    grid.appendChild(btn);
+  });
+  const done = PUZZLES.filter(p => allStars[p.id]).length;
+  const sub = document.getElementById("puzzleSelectSub");
+  if (sub) sub.textContent = `${done} / ${PUZZLES.length} solved · the red charges never move — you do`;
 }
 
 // ── STREAK REMINDERS ─────────────────────────────────────────────────────────
@@ -1892,7 +2049,7 @@ function gfxBurstCap() {
 // memory, back button) never loses a game. The menu offers "Resume".
 const SAVE_KEY = "neon_match_v1";
 function saveMatch() {
-  if (!playing || isReplaying || !board.length || mode === "online") return;
+  if (!playing || isReplaying || !board.length || mode === "online" || mode === "puzzle") return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 1, savedAt: Date.now(),

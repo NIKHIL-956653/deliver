@@ -231,6 +231,20 @@ export function saveLevelStars(levelId, stars) {
     return Math.max(prev, stars);
 }
 
+// ── Puzzle Mode stars (separate keyspace from saga) ──────────────────────────
+export function savePuzzleStars(puzzleId, stars) {
+    const data = JSON.parse(localStorage.getItem('neon_puzzle_stars') || '{}');
+    const prev = data[puzzleId] || 0;
+    if (stars > prev) {
+        data[puzzleId] = stars;
+        localStorage.setItem('neon_puzzle_stars', JSON.stringify(data));
+    }
+    return { best: Math.max(prev, stars), first: prev === 0 };
+}
+export function getAllPuzzleStars() {
+    return JSON.parse(localStorage.getItem('neon_puzzle_stars') || '{}');
+}
+
 export function getLevelStars(levelId) {
     const data = JSON.parse(localStorage.getItem('neon_stars') || '{}');
     return data[levelId] || 0;
