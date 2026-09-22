@@ -3937,6 +3937,320 @@ export const SAGA_LEVELS = [
             { x: 4, y: 3, player: 1, count: 2 }
         ]
     }
+,
+
+    // ══════════════════════════════════════════════════════════════════════
+    // AFTERSHOCK — Levels 136–150. The campaign's final chapter: asymmetry.
+    // Diagonal walls, off-centre strongholds, uneven starts — boards that look
+    // unfair until you find the line. Same verification bar as The Gauntlet:
+    // AI-playtested vs the shipped enemy, all winnable, pars from those runs.
+    // ══════════════════════════════════════════════════════════════════════
+
+    // ── LEVEL 136 ─────────────────────────────────────────
+    {
+        id: 145,
+        name: "Tilted Field",
+        description: "The ground itself leans their way. Lean harder.",
+        rows: 6, cols: 6, par: 25,
+        blockedCells: [[3,0],[4,1]],
+        presetOrbs: [
+            { x: 0, y: 5, player: 0, count: 1 },
+            { x: 1, y: 5, player: 0, count: 1 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 2, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 137 ─────────────────────────────────────────
+    {
+        id: 146,
+        name: "Broken Mirror",
+        description: "Almost symmetric. The difference is where you win.",
+        rows: 6, cols: 7, par: 28,
+        blockedCells: [[3,1],[3,2],[3,4],[2,5]],
+        presetOrbs: [
+            { x: 3, y: 5, player: 0, count: 1 },
+            { x: 4, y: 5, player: 0, count: 1 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 1, y: 1, player: 1, count: 3 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 5, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 138 ─────────────────────────────────────────
+    {
+        id: 147,
+        name: "Diagonal Rain",
+        description: "A staircase of walls cuts the board corner to corner.",
+        rows: 7, cols: 7, par: 28,
+        blockedCells: [[1,5],[2,4],[3,3],[4,2],[5,1]],
+        presetOrbs: [
+            { x: 0, y: 6, player: 0, count: 1 },
+            { x: 1, y: 6, player: 0, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 6, y: 1, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 6, y: 2, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 139 ─────────────────────────────────────────
+    {
+        id: 148,
+        name: "The Squeeze",
+        description: "They own the wide side. You own the fast one.",
+        rows: 7, cols: 6, par: 25,
+        blockedCells: [[2,1],[2,2],[2,3],[2,4],[2,5]],
+        presetOrbs: [
+            { x: 0, y: 6, player: 0, count: 1 },
+            { x: 1, y: 6, player: 0, count: 1 },
+            { x: 0, y: 3, player: 0, count: 1 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 5, y: 2, player: 1, count: 2 },
+            { x: 3, y: 2, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 140 ─────────────────────────────────────────
+    {
+        id: 149,
+        name: "Hornet Nest",
+        description: "Poke it wrong and the whole thing comes down on you.",
+        rows: 7, cols: 7, par: 28,
+        blockedCells: [[2,2],[4,2],[3,4]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 2, y: 6, player: 0, count: 1 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 141 ─────────────────────────────────────────
+    {
+        id: 150,
+        name: "Sidewinder",
+        description: "The safe lane bends twice. So does theirs.",
+        rows: 8, cols: 6, par: 30,
+        blockedCells: [[1,2],[2,2],[3,2],[4,2],[5,2],[0,5],[1,5],[2,5],[3,5],[4,5]],
+        presetOrbs: [
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 3, y: 7, player: 0, count: 1 },
+            { x: 5, y: 6, player: 0, count: 1 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 142 ─────────────────────────────────────────
+    {
+        id: 151,
+        name: "Castle Doctrine",
+        description: "Their keep has thick walls and one bad habit: a back door.",
+        rows: 7, cols: 7, par: 29,
+        blockedCells: [[1,1],[2,1],[3,1],[1,2],[3,2],[1,3],[3,3]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 4, y: 6, player: 0, count: 1 },
+            { x: 2, y: 2, player: 1, count: 3 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 0, y: 5, player: 1, count: 2 },
+            { x: 6, y: 3, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 143 — BOSS ─────────────────────────────────────────
+    {
+        id: 152, isBoss: true,
+        name: "The Twins",
+        description: "Two strongholds that answer each other. Break the echo.",
+        rows: 7, cols: 7, par: 28,
+        blockedCells: [[1,2],[2,2],[4,2],[5,2],[1,4],[2,4],[4,4],[5,4]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 2, y: 6, player: 0, count: 1 },
+            { x: 4, y: 6, player: 0, count: 1 },
+            { x: 1, y: 3, player: 1, count: 3 },
+            { x: 0, y: 3, player: 1, count: 2 },
+            { x: 5, y: 3, player: 1, count: 3 },
+            { x: 6, y: 3, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 3, y: 1, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 144 ─────────────────────────────────────────
+    {
+        id: 153,
+        name: "Loose Thread",
+        description: "One cell holds their whole web together. Find it.",
+        rows: 6, cols: 7, par: 26,
+        blockedCells: [[2,1],[4,1],[3,3]],
+        presetOrbs: [
+            { x: 3, y: 5, player: 0, count: 2 },
+            { x: 1, y: 5, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 }
+        ]
+    },
+
+    // ── LEVEL 145 ─────────────────────────────────────────
+    {
+        id: 154,
+        name: "High Ground",
+        description: "They hold the ridge. Take the valley, then take the ridge.",
+        rows: 8, cols: 7, par: 29,
+        blockedCells: [[1,3],[2,3],[4,3],[5,3]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 6, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 146 ─────────────────────────────────────────
+    {
+        id: 155,
+        name: "Undertaker",
+        description: "Every trade favours them — unless you trade corners.",
+        rows: 6, cols: 6, par: 26,
+        blockedCells: [[2,2],[3,3]],
+        presetOrbs: [
+            { x: 0, y: 5, player: 0, count: 1 },
+            { x: 5, y: 5, player: 0, count: 1 },
+            { x: 1, y: 1, player: 1, count: 3 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 0, y: 1, player: 1, count: 2 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 5, y: 1, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 5, y: 0, player: 1, count: 1 },
+            { x: 3, y: 1, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 147 ─────────────────────────────────────────
+    {
+        id: 156,
+        name: "Rope Bridge",
+        description: "One plank wide, and they shake it with every step you take.",
+        rows: 8, cols: 7, par: 29,
+        blockedCells: [[0,4],[1,4],[2,4],[4,4],[5,4],[6,4],[0,3],[1,3],[5,3],[6,3]],
+        presetOrbs: [
+            { x: 3, y: 7, player: 0, count: 2 },
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 4, y: 7, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 3 }
+        ]
+    },
+
+    // ── LEVEL 148 ─────────────────────────────────────────
+    {
+        id: 157,
+        name: "Ashfall",
+        description: "The last open field before the end. Nothing left to hide behind.",
+        rows: 7, cols: 7, par: 19,
+        blockedCells: [],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 2, y: 6, player: 0, count: 1 },
+            { x: 4, y: 6, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 1, y: 0, player: 1, count: 2 },
+            { x: 5, y: 0, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 },
+            { x: 0, y: 3, player: 1, count: 2 },
+            { x: 6, y: 3, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 149 ─────────────────────────────────────────
+    {
+        id: 158,
+        name: "The Long Night",
+        description: "Their numbers, your patience. Trade nothing until they overreach.",
+        rows: 8, cols: 6, par: 28,
+        blockedCells: [[1,4],[4,4],[2,2],[3,2]],
+        presetOrbs: [
+            { x: 2, y: 7, player: 0, count: 1 },
+            { x: 3, y: 7, player: 0, count: 1 },
+            { x: 2, y: 6, player: 0, count: 2 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 5, y: 0, player: 1, count: 1 },
+            { x: 0, y: 3, player: 1, count: 2 },
+            { x: 5, y: 3, player: 1, count: 2 }
+        ]
+    },
+
+    // ── LEVEL 150 — BOSS ─────────────────────────────────────────
+    {
+        id: 159, isBoss: true,
+        name: "Endgame",
+        description: "150 levels led here. The board is small. The margin is smaller.",
+        rows: 7, cols: 7, par: 26,
+        blockedCells: [[3,2],[2,3],[4,3]],
+        presetOrbs: [
+            { x: 3, y: 6, player: 0, count: 2 },
+            { x: 2, y: 6, player: 0, count: 2 },
+            { x: 4, y: 6, player: 0, count: 1 },
+            { x: 3, y: 0, player: 1, count: 2 },
+            { x: 2, y: 0, player: 1, count: 2 },
+            { x: 4, y: 0, player: 1, count: 2 },
+            { x: 2, y: 1, player: 1, count: 3 },
+            { x: 4, y: 1, player: 1, count: 3 },
+            { x: 3, y: 1, player: 1, count: 3 },
+            { x: 0, y: 3, player: 1, count: 2 },
+            { x: 6, y: 3, player: 1, count: 2 },
+            { x: 0, y: 0, player: 1, count: 1 },
+            { x: 6, y: 0, player: 1, count: 1 }
+        ]
+    }
 
 ];
 

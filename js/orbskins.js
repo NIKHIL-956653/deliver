@@ -20,20 +20,16 @@
 // This module knows nothing about PIXI — it returns canvases. renderer.js turns
 // them into textures so texture lifetime stays in one place.
 
+// Sai's call (2026-09-22): the expanded skin set (dice/billiard/atom counters,
+// planet, gem, eyeball, skull, coin, love) didn't land — roster REWOUND to the
+// original four. The draw functions stay below, unused, in case any come back;
+// the two-layer engine stays because it is what makes Fire/Ice/Electric render
+// at all in the GPU renderer (they were silently dead before it).
 export const ORB_SKIN_DEFS = [
-  { id: "default",       label: "Classic",  preview: "🔵", coinPrice: 0,   mode: "orb"     },
-  { id: "skin-fire",     label: "Fire",     preview: "🔴", coinPrice: 200, mode: "orb"     },
-  { id: "skin-ice",      label: "Ice",      preview: "🩵", coinPrice: 400, mode: "orb"     },
-  { id: "skin-electric", label: "Electric", preview: "💚", coinPrice: 600, mode: "orb"     },
-  { id: "skin-coin",     label: "Coin",     preview: "🪙", coinPrice: 250, mode: "orb"     },
-  { id: "skin-planet",   label: "Planet",   preview: "🪐", coinPrice: 300, mode: "orb"     },
-  { id: "skin-dice",     label: "Dice",     preview: "🎲", coinPrice: 400, mode: "counter" },
-  { id: "skin-billiard", label: "Billiard", preview: "🎱", coinPrice: 400, mode: "counter" },
-  { id: "skin-eye",      label: "Eyeball",  preview: "👁️", coinPrice: 450, mode: "orb"     },
-  { id: "skin-gem",      label: "Gem",      preview: "💎", coinPrice: 500, mode: "orb"     },
-  { id: "skin-skull",    label: "Skull",    preview: "💀", coinPrice: 550, mode: "orb"     },
-  { id: "skin-atom",     label: "Atom",     preview: "⚛️", coinPrice: 600, mode: "counter" },
-  { id: "skin-love",     label: "Love",     preview: "💗", coinPrice: 350, mode: "orb"     },   // Valentine's pack
+  { id: "default",       label: "Classic",  preview: "🔵", coinPrice: 0,   mode: "orb" },
+  { id: "skin-fire",     label: "Fire",     preview: "🔴", coinPrice: 200, mode: "orb" },
+  { id: "skin-ice",      label: "Ice",      preview: "🩵", coinPrice: 400, mode: "orb" },
+  { id: "skin-electric", label: "Electric", preview: "💚", coinPrice: 600, mode: "orb" },
 ];
 
 export function orbSkinMode(id) {

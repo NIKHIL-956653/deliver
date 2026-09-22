@@ -215,7 +215,8 @@ function init() {
   // Also open achievements from menu footer via a shortcut on the stats modal
   // Orb skin: load saved + render selector
   const savedSkin = getSavedSkin();
-  if (savedSkin && savedSkin !== "default" && canUseOrbSkin(savedSkin)) document.body.classList.add(savedSkin);
+  const skinExists = SKINS.some(s => s.id === savedSkin);        // retired skins fall back cleanly
+  if (savedSkin && savedSkin !== "default" && skinExists && canUseOrbSkin(savedSkin)) document.body.classList.add(savedSkin);
   else if (savedSkin && savedSkin !== "default") saveSkin("default");
   if (!canUseBlastSkin(getSavedBlastSkin())) saveBlastSkin("default");
   renderSkinSelector();
