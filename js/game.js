@@ -3,7 +3,7 @@
 import { playSound, toggleMute } from "./sound.js";
 import { capacity, neighbors, drawCell } from "./board.js";
 import { buildPlayerSettings } from "./player.js";
-import { makeAIMove, getProfessionalHint } from "./ai.js";
+import { makeAIMove, getProfessionalHint, rankMoves, chooseBySkill } from "./ai.js";
 import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRipple, spawnVoidImplosion, spawnMegaBlast, triggerShake, triggerFlash, triggerGlitch, triggerHeat, startCelebration, setBackgroundPulse,
          spawnArc, spawnElemental, spawnHearts } from "./fx.js";
 import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme,
@@ -23,7 +23,7 @@ import { track, reportError, timer as trackTimer } from "./analytics.js";
 import { shareResult } from "./sharecard.js";
 import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
-import { startClip, stopClip, hasClip, clipWaves, dropClip, shareClip,
+import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
          clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
 import { remindersSupported, remindersEnabled, setReminders,
          refreshStreakReminder, nudgeIfAtRisk } from "./notify.js";
@@ -64,12 +64,24 @@ let scores = [], movesMade = 0, mode = "normal", timer = null;
 let timeLimit = 120, timeLeft = timeLimit;
 let aiTimeout = null, hintsRemaining = 1000, lastMove = null; // TODO: set to 3 before release
 let aiWorker = null, aiMoveId = 0;
+let aiCrashes = 0;           // AI thread crashes this session: 2 fresh threads, then main-thread AI
 let sagaCurrentLevel = 0;
 let sagaConsecutiveFails = 0;
 let isDailyMode = false;
 let hintsUsed = 0;
 let playerMoves = 0;         // human (player 0) moves this game — used for saga stars
 let resolving = false;       // true while a chain reaction is animating (blocks input/undo/timer)
+// Bumped whenever a match starts or is abandoned. A chain that is still animating
+// when the player leaves checks this after every await and stops — otherwise its
+// tail used to run advanceTurn() inside the NEXT match (the AI moved first).
+let matchGen = 0;
+// No reply from the AI thread in this long = it's dead. Scaled by board size so a
+// slow phone thinking hard on 12×12 isn't mistaken for a dead thread
+// (7×7 ≈ 8s, 9×9 ≈ 11s, 12×12 ≈ 15s — real thinks measured at 0.1–1.8s on desktop).
+const aiWatchdogMs = () => Math.round(5000 + rows * cols * 70);
+let aiWatchdog = 0;
+let hintJob = null;          // 💡 search running in its own worker (see useHint)
+function newMatchGen() { matchGen++; resolving = false; clearTimeout(aiWatchdog); cancelHint(); }
 let replayCurrentId = null;  // id of the replay being watched (for Restart)
 let turnsSinceHint = 0;      // adaptive: how long since the player last asked for help
 let lastNudgeTurn = -99;     // adaptive: avoid nagging every turn
@@ -173,25 +185,7 @@ function init() {
   updateCoinDisplay();
 
   // ── AI WEB WORKER ─────────────────────────────────────────────────────────
-  try {
-    aiWorker = new Worker('./js/ai.worker.js', { type: 'module' });
-    aiWorker.onmessage = ({ data }) => {
-      const { move, id } = data;
-      // Ignore stale responses (e.g. player went back to menu mid-computation)
-      if (id !== aiMoveId) return;
-      if (move && playing && playerTypes[current]?.type === 'ai') {
-        makeMove(move.x, move.y);
-      }
-    };
-    aiWorker.onerror = (err) => {
-      console.warn('AI worker error, falling back to main thread:', err);
-      aiWorker = null; // disable worker, main-thread AI takes over
-      if (playing && !resolving && playerTypes[current]?.type === 'ai') processTurn();
-    };
-  } catch (e) {
-    console.warn('Web Workers not supported, using main thread AI:', e);
-    aiWorker = null;
-  }
+  aiWorker = spawnAIWorker();
   // ─────────────────────────────────────────────────────────────────────────
 
   // Stats + achievements
@@ -661,6 +655,7 @@ function startGame() {
     return;
   }
 
+  useMenuRoster();
   if (!playerTypes || playerTypes.length === 0) {
     const count = parseInt(playerCountSelect.value, 10) || 2;
     setupPlayers(count);
@@ -674,6 +669,7 @@ function startGame() {
 }
 
 function backToMenu() {
+  newMatchGen();
   customLayout = null;
   onlineLeave();                                 // 🧪 vpvp: no-op unless in a room
   if (mode === "online") mode = "normal";
@@ -700,8 +696,18 @@ function backToMenu() {
   boardEl.innerHTML = "";
 }
 
+// The menu's roster (names, colours, human/AI) lives in these two arrays. Saga,
+// puzzles, replays and online rooms swap in rosters of their own; every match
+// started from the menu switches back, so a saga "You vs Enemy" can't leak into
+// Quick Match (it did: after any saga level, Quick Match silently became vs AI).
+let menuPlayers = null, menuTypes = null;
+function useMenuRoster() {
+  if (menuPlayers) { players = menuPlayers; playerTypes = menuTypes; }
+}
 function setupPlayers(count) {
+  useMenuRoster();
   buildPlayerSettings(count, players, playerTypes, () => {}, () => {}, current);
+  menuPlayers = players; menuTypes = playerTypes;
   applyCrowdRules();
 }
 
@@ -1443,6 +1449,7 @@ function handleModeChange() {
 }
 
 function resetGame() {
+  newMatchGen();
   closeModal();
   localStorage.removeItem(SAVE_KEY);
 
@@ -1631,6 +1638,7 @@ function clearHintSpotlight() {
 }
 
 async function makeMove(x, y) {
+  cancelHint();
   clearHintSpotlight();
   playSound("click");
   lastMove = { x, y };
@@ -1660,9 +1668,12 @@ async function makeMove(x, y) {
   dropClip();
   if (gpu && current === 0 && !isReplaying) startClip(gpu.app.view);
 
+  const gen = matchGen;
   resolving = true;
-  try { await resolveReactions(); } finally { resolving = false; }
+  try { await resolveReactions(); } finally { if (gen === matchGen) resolving = false; }
+  if (gen !== matchGen) { await stopClip(0); return; }   // player left mid-chain: that match is gone
   await stopClip(lastChainWaves);
+  if (gen !== matchGen) return;
   if (hasClip()) offerChainClip();
 
   updateScores();
@@ -1714,6 +1725,7 @@ function startPuzzle(i, isRetry = false) {
   rows = pz.rows; cols = pz.cols;
   players = [{ name: "You", color: "#00ffcc" }, { name: "Charges", color: "#ff4757" }];
   playerTypes = [{ type: "human" }, { type: "static" }];
+  newMatchGen();
   scores = [0, 0];
   firstMove = [true, true];
   current = 0;
@@ -1829,12 +1841,17 @@ let lastChainWaves = 0;
  * it leaves on its own if the player ignores it, and never blocks the next move.
  */
 function offerChainClip() {
+  // The bar keeps its own copy of the clip. The AI (or the next player) moves
+  // right after a chain, and that move starts a fresh recording — which used to
+  // wipe the clip before the player could reach "Save / Share".
+  const clip = currentClip();
+  if (!clip) return;
   document.getElementById("clipBar")?.remove();
   const bar = document.createElement("div");
   bar.id = "clipBar";
   bar.className = "clip-bar";
   bar.innerHTML =
-    `<span class="clip-txt">⚡ ×${clipWaves()} chain — keep the clip?</span>` +
+    `<span class="clip-txt">⚡ ×${clip.waves} chain — keep the clip?</span>` +
     `<button type="button" class="clip-go">Save / Share</button>` +
     `<button type="button" class="clip-no" aria-label="Dismiss">✕</button>`;
   document.body.appendChild(bar);
@@ -1843,13 +1860,17 @@ function offerChainClip() {
   const close = () => { bar.classList.remove("show"); setTimeout(() => bar.remove(), 300); };
   const timeout = setTimeout(close, 9000);
 
-  bar.querySelector(".clip-no").onclick = () => { clearTimeout(timeout); dropClip(); close(); };
+  bar.querySelector(".clip-no").onclick = () => {
+    clearTimeout(timeout);
+    if (currentClip()?.blob === clip.blob) dropClip();   // never a newer clip
+    close();
+  };
   bar.querySelector(".clip-go").onclick = async () => {
     clearTimeout(timeout);
     const btn = bar.querySelector(".clip-go");
     btn.disabled = true; btn.textContent = "Preparing…";
-    const how = await shareClip();
-    track("chain_clip", { waves: clipWaves(), how });
+    const how = await shareClip(clip);
+    track("chain_clip", { waves: clip.waves, how });
     close();
     if (how === "saved") postInfoMsg("Clip saved to your downloads", "#00ffcc", 2600);
     else if (how === "shared") postInfoMsg("Clip shared", "#00ffcc", 2000);
@@ -2108,7 +2129,7 @@ function resumeMatch() {
   players = s.players; playerTypes = s.playerTypes;
   board = s.board; current = s.current; movesMade = s.movesMade; playerMoves = s.playerMoves || 0;
   firstMove = s.firstMove; scores = s.scores; timeLeft = s.timeLeft; hintsUsed = s.hintsUsed || 0; hintsRemaining = s.hintsRemaining ?? hintsRemaining;
-  lastMove = s.lastMove || null; history = []; replayRecord = null; playing = true; resolving = false;
+  lastMove = s.lastMove || null; history = []; replayRecord = null; playing = true; newMatchGen();
 
   document.getElementById("mainMenu").style.display = "none";
   document.getElementById("gameView")?.classList.add("active");
@@ -2161,6 +2182,7 @@ function canPlayCell(x, y) {
  * and spawn at most a handful of particle bursts. */
 const IS_TOUCH = matchMedia("(hover: none)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 async function resolveReactions() {
+  const gen = matchGen;
   const q = [];
 
   const findExplosions = () => {
@@ -2273,6 +2295,7 @@ async function resolveReactions() {
     const waveDelay = loops < 25 ? d1 : loops < 60 ? d2 : d3;
     const _t0 = performance.now();
     await sleep(waveDelay);
+    if (gen !== matchGen) return;               // match abandoned mid-chain — touch nothing
     if (performance.now() - _t0 > waveDelay + 120) badWaves++;   // this wave visibly stuttered
     if (!gpu) for (const [x, y] of wave) boardEl.children[y * cols + x]?.classList.remove("pop");
   }
@@ -2578,12 +2601,72 @@ function processTurn() {
       // Off-thread: worker computes move on a separate CPU core, UI stays smooth
       const id = ++aiMoveId;
       aiWorker.postMessage({ board, current, difficulty: diff, rows, cols, playerCount: players.length, skill, id });
+      // Watchdog: a phone can kill the worker thread without any error event.
+      // If no answer arrives, replace the thread and make a quick move instead
+      // of leaving the player staring at "CALCULATING..." forever.
+      clearTimeout(aiWatchdog);
+      aiWatchdog = setTimeout(() => {
+        if (id !== aiMoveId || !playing || playerTypes[current]?.type !== "ai") return;
+        reportError(new Error("AI worker silent"), { where: "ai-watchdog", rows, cols });
+        try { aiWorker?.terminate(); } catch {}
+        aiWorker = spawnAIWorker();              // fresh thread for the turns after this one
+        aiMoveId++;                              // a late reply from the dead thread is now stale
+        aiRescueMove("watchdog");
+      }, aiWatchdogMs());
     } else {
-      // Fallback: compute on main thread (older browsers)
-      const move = makeAIMove(board, current, diff, rows, cols, players.length, skill);
+      // Fallback: main-thread AI (no Worker support, or the AI thread kept crashing)
+      let move = null;
+      try { move = makeAIMove(board, current, diff, rows, cols, players.length, skill); }
+      catch (e) { reportError(e, { where: "ai-main-thread" }); }
       if (move) makeMove(move.x, move.y);
+      else aiRescueMove("main-thread-empty");
     }
   }, aiDelay);
+}
+
+// ── AI SAFETY NET ─────────────────────────────────────────────────────────────
+function spawnAIWorker() {
+  let w;
+  try { w = new Worker("./js/ai.worker.js", { type: "module" }); }
+  catch (e) { console.warn("Web Workers not supported, using main thread AI:", e); return null; }
+  w.onmessage = ({ data }) => {
+    const { move, id, error } = data;
+    if (id !== aiMoveId) return;                 // stale (player left / undid mid-think)
+    clearTimeout(aiWatchdog);
+    if (error) reportError(new Error(error), { where: "ai-worker", rows, cols });
+    if (!playing || playerTypes[current]?.type !== "ai") return;
+    if (move) makeMove(move.x, move.y);
+    else aiRescueMove(error ? "worker-bug" : "empty-reply");   // never wait on an answer that isn't coming
+  };
+  w.onerror = (err) => {
+    err?.preventDefault?.();
+    clearTimeout(aiWatchdog);
+    try { w.terminate(); } catch {}
+    if (aiWorker !== w) return;                  // an old thread that was already replaced
+    reportError(new Error("AI worker crashed: " + (err?.message || "unknown")), { where: "ai-worker-crash", rows, cols });
+    // A fresh thread keeps the screen smooth; only after repeated crashes
+    // does the AI think on the main thread.
+    aiWorker = ++aiCrashes <= 2 ? spawnAIWorker() : null;
+    if (playing && !resolving && playerTypes[current]?.type === "ai") processTurn();
+  };
+  return w;
+}
+// Last line of defence: the AI ALWAYS moves or passes. A 1-ply search is instant
+// on any board; if even that fails, any legal cell will do; if there is none,
+// the turn passes. The game can never wait on the AI again.
+function aiRescueMove(reason) {
+  if (!playing || resolving || playerTypes[current]?.type !== "ai") return;
+  track("ai_rescue", { reason, rows, cols });
+  let move = null;
+  try { move = chooseBySkill(rankMoves(board, current, 1, rows, cols, players.length), 1); }
+  catch (e) { reportError(e, { where: "ai-rescue" }); }
+  for (let y = 0; y < rows && !move; y++)
+    for (let x = 0; x < cols && !move; x++) {
+      const c = board[y][x];
+      if (!c.isBlocked && (c.owner === -1 || c.owner === current)) move = { x, y };
+    }
+  if (move) makeMove(move.x, move.y);
+  else if (!checkWin()) advanceTurn();
 }
 
 function paintAll(withPulse = false) {
@@ -2600,15 +2683,67 @@ function highlightLastMove() {
   boardEl.children[idx]?.classList.add("last-move");
 }
 
+// 💡 The hint search is as heavy as the AI's own (about a second on a laptop for
+// 12×12, several seconds on a phone). On the main thread it froze the whole
+// screen, so it runs in a short-lived worker of its own while the button pulses.
+// A move, an undo or leaving the match cancels it; a hint is only spent when one
+// is actually shown.
+const boardSig = () => board.map(r => r.map(c => c.owner + ":" + c.count).join(",")).join(";");
+
+function setHintBusy(on) {
+  const btn = document.getElementById("hintBtn");
+  if (!btn) return;
+  btn.classList.toggle("hint-busy", on);
+  if (on) btn.setAttribute("aria-busy", "true"); else btn.removeAttribute("aria-busy");
+}
+
+function cancelHint() {
+  if (!hintJob) return;
+  clearTimeout(hintJob.timer);
+  try { hintJob.w.terminate(); } catch {}
+  hintJob = null;
+  setHintBusy(false);
+}
+
 function useHint() {
-  if (!playing) return;
+  if (!playing || resolving || hintJob || isReplaying) return;
+  if (playerTypes[current]?.type !== "human") return;          // never during the AI's turn
   if (hintsRemaining <= 0) {
     document.getElementById("adModal").style.display = "flex";
     return;
   }
-  const best = getProfessionalHint(board, current, rows, cols, players.length);
-  if (!best) return;
+  const job = { gen: matchGen, player: current, sig: boardSig(), timer: 0, w: null };
+  const stillValid = () => job.gen === matchGen && playing && !resolving && current === job.player && boardSig() === job.sig;
+  const onMainThread = () => {                                  // no worker here: the old, blocking way
+    const best = getProfessionalHint(board, current, rows, cols, players.length);
+    if (best) showHint(best);
+  };
+  try { job.w = new Worker("./js/ai.worker.js", { type: "module" }); }
+  catch { onMainThread(); return; }
+  hintJob = job;
+  setHintBusy(true);
+  job.w.onmessage = ({ data }) => {
+    if (hintJob !== job) return;
+    cancelHint();
+    if (data.error) reportError(new Error(data.error), { where: "hint-worker", rows, cols });
+    if (data.hint && stillValid()) showHint(data.hint);
+  };
+  job.w.onerror = (err) => {
+    err?.preventDefault?.();
+    if (hintJob !== job) return;
+    cancelHint();
+    if (stillValid()) onMainThread();
+  };
+  job.timer = setTimeout(() => {
+    if (hintJob !== job) return;
+    cancelHint();
+    track("hint_timeout", { rows, cols });
+    postInfoMsg("💡 Hint timed out — none used", "#88aaff", 2500);
+  }, aiWatchdogMs());
+  job.w.postMessage({ kind: "hint", board, current, rows, cols, playerCount: players.length, id: 1 });
+}
 
+function showHint(best) {
   hintsRemaining--;
   hintsUsed++;
   turnsSinceHint = 0;
@@ -2646,6 +2781,7 @@ function undoMove() {
   // Cancel any AI move that is being computed / scheduled for the current position
   clearTimeout(aiTimeout);
   aiMoveId++;
+  cancelHint();
 
   const restore = snap => {
     const prev = JSON.parse(snap);
@@ -3167,6 +3303,7 @@ function updateReplayUI() {
 }
 
 function startReplayPlayback(replayData) {
+  newMatchGen();
   isReplaying = true;
   replayMoves = replayData.moves;
   replayCurrentId = replayData.id;
@@ -3288,6 +3425,7 @@ function startCustomBoard(layout) {
   // seat as many players as the menu asks for, capped by what the design can hold
   const want = parseInt(playerCountSelect?.value, 10) || 2;
   const max = Math.max(2, boardSeats(layout));
+  useMenuRoster();
   if (!playerTypes || playerTypes.length === 0) setupPlayers(Math.min(want, max));
   else if (players.length > max) setupPlayers(max);
   track("custom_board_play", { cols: layout.cols, rows: layout.rows, players: players.length });

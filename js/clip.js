@@ -14,7 +14,8 @@
  *   • Recording starts on the move and stops when the chain settles, capped at
  *     MAX_MS so a runaway chain can't produce a 40 MB file.
  *   • Nothing is kept unless the player asks for it — the blob is dropped on the
- *     next move.
+ *     next move. The offer bar holds its own copy (currentClip) for its few
+ *     seconds, so the AI's instant reply can't pull the clip out from under it.
  */
 
 const MAX_MS      = 9000;   // hard cap on a single clip
@@ -99,22 +100,25 @@ export function stopClip(waves) {
 export function hasClip() { return !!lastBlob; }
 export function clipWaves() { return lastWaves; }
 export function dropClip() { lastBlob = null; lastWaves = 0; }
+/** The finished clip as a value the caller can keep: { blob, waves } or null. */
+export function currentClip() { return lastBlob ? { blob: lastBlob, waves: lastWaves } : null; }
 
 /* ── sharing ──────────────────────────────────────────────────────────────── */
 
-function fileName() {
-  const ext = (lastBlob && lastBlob.type.includes("mp4")) ? "mp4" : "webm";
-  return `neon-chain-x${lastWaves}.${ext}`;
+function fileName(clip) {
+  const ext = clip.blob.type.includes("mp4") ? "mp4" : "webm";
+  return `neon-chain-x${clip.waves}.${ext}`;
 }
 
 /**
  * Hand the clip to the player: the native share sheet where it exists (phones),
  * otherwise a download. Returns "shared" | "saved" | "none".
  */
-export async function shareClip() {
-  if (!lastBlob) return "none";
-  const file = new File([lastBlob], fileName(), { type: lastBlob.type });
-  const text = `×${lastWaves} chain in Neon Chain Reaction`;
+export async function shareClip(clip = currentClip()) {
+  if (!clip || !clip.blob) return "none";
+  const blob = clip.blob;
+  const file = new File([blob], fileName(clip), { type: blob.type });
+  const text = `×${clip.waves} chain in Neon Chain Reaction`;
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
@@ -125,9 +129,9 @@ export async function shareClip() {
       // fall through to download
     }
   }
-  const url = URL.createObjectURL(lastBlob);
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url; a.download = fileName();
+  a.href = url; a.download = fileName(clip);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return "saved";

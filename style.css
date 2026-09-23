@@ -1841,6 +1841,10 @@ body.colorblind-mode .cell.owned::after {
   outline: 2px solid #88aaff;
   outline-offset: 2px;
 }
+/* 💡 while the hint is being worked out (the search runs off the main thread) */
+@keyframes hintBusy { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+#hintBtn.hint-busy { animation: hintBusy 0.8s ease-in-out infinite; cursor: progress; }
+@media (prefers-reduced-motion: reduce) { #hintBtn.hint-busy { animation: none; opacity: 0.5; } }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    MAIN MENU v3 — "Game App": profile header · chips · bottom nav · settings sheet
