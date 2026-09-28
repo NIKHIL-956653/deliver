@@ -159,6 +159,7 @@ export class GPUBoard {
     this.hintCell = null; this.lastMoveCell = null; this.pulseOwner = -1; this.players = [];
     this.t = 0;
     this.skinId = "default"; this.skin = null;   // active orb skin + its textures
+    this.fliers = null; this.flightLayer = null; this._waves = new Map();   // travelling orbs (see launch)
 
     const dprCap = (window.__gfxTier === "low") ? 1 : (window.__gfxTier === "high" ? 2 : 1.5);
     this.app = new PIXI.Application({
@@ -204,6 +205,8 @@ export class GPUBoard {
     this.board.removeChildren().forEach(c => c.destroy({ children: true }));
     this.fxLayer.removeChildren().forEach(c => c.destroy({ children: true }));
     this.pcont = null; this.pool = null;          // pooled particles died with fxLayer
+    this.fliers = null; this.flightLayer = null;  // travelling orbs too
+    this._waves = new Map();                      // waveId → { fliers, resolve } (see launch/waitLanding)
     this.cells = new Array(rows * cols);
     const step = this.size + this.gap;
     for (let y = 0; y < rows; y++) {
@@ -221,7 +224,7 @@ export class GPUBoard {
         root.addChild(glow, bg, hatch, border, content, lastMv);
         this.board.addChild(root);
         this.cells[y * cols + x] = { root, bg, border, hatch, glow, content, lastMv, x, y,
-          state: { owner: -1, count: 0, blocked: false, critical: false }, pressT: 0, popT: 0 };
+          state: { owner: -1, count: 0, blocked: false, critical: false }, pressT: 0, popT: 0, landT: 0 };
       }
     }
     this.applyTheme();
@@ -546,6 +549,125 @@ export class GPUBoard {
     }
   }
 
+  // ── TRAVELLING ORBS ────────────────────────────────────────────────────────
+  // A blast used to be a hard cut: the exploded cell emptied and its neighbours
+  // showed the new orb in the same instant, with comets drawn afterwards. Now the
+  // orbs themselves fly (ease-out) and game.js repaints a neighbour only when
+  // its orb has landed, so motion and state agree. Fliers are real orb sprites
+  // (skin base + detail), so Fire / Ice / Electric orbs fly as themselves.
+  _ensureFliers() {
+    if (this.fliers) return;
+    this.flightLayer = new PIXI.Container();
+    this.fxLayer.addChild(this.flightLayer);
+    const cap = window.__gfxTier === "low" ? 96 : 160;
+    this.fliers = [];
+    for (let i = 0; i < cap; i++) {
+      const wrap = new PIXI.Container();
+      const s = new PIXI.Sprite(this.tex.orb); s.anchor.set(0.5);
+      const d = new PIXI.Sprite(PIXI.Texture.EMPTY); d.anchor.set(0.5); d.visible = false;
+      wrap.addChild(s, d);
+      wrap.visible = false;
+      wrap.position.set(-9999, -9999);
+      this.flightLayer.addChild(wrap);
+      this.fliers.push({ wrap, s, d, u: 2, T: 1, sx: 0, sy: 0, tx: 0, ty: 0, size: 0, wave: 0, landed: true });
+    }
+    this.fHead = 0;
+  }
+
+  /**
+   * Launch one orb from cell (x,y) to each target cell. `T` is the flight time
+   * in ms at 100% blast speed; the ticker scales it by window.__blastTime, so
+   * slow motion (and the mega-chain dip) slows the flight itself.
+   * Fliers that have landed stay parked on the target until finishWave(waveId)
+   * — game.js paints the landed cell first, then calls it, so an orb is never
+   * invisible for a frame between "flying" and "in the cell".
+   */
+  launch(waveId, x, y, targets, colorStr, T) {
+    this._ensureFliers();
+    const step = this.size + this.gap;
+    const sx = x * step + this.size / 2, sy = y * step + this.size / 2;
+    const tint = cssColor(colorStr);
+    const sk = this.skin && this.skin.mode === "orb" ? this.skin : null;
+    const size = this.size * 0.5 * this.orbScale();
+    let w = this._waves.get(waveId);
+    if (!w) { w = { n: 0, resolve: null, promise: null }; w.promise = new Promise(r => { w.resolve = r; }); this._waves.set(waveId, w); }
+    for (const [txc, tyc] of targets) {
+      this.fHead = (this.fHead + 1) % this.fliers.length;
+      const f = this.fliers[this.fHead];
+      if (!f.landed && f.wave !== waveId) { const old = this._waves.get(f.wave); if (old) this._settle(old); }   // pool wrapped: retire the old one
+      f.sx = sx; f.sy = sy;
+      f.tx = txc * step + this.size / 2; f.ty = tyc * step + this.size / 2;
+      f.u = 0; f.T = Math.max(1, T); f.wave = waveId; f.landed = false; f.size = size;
+      f.s.texture = sk ? sk.base : this.tex.orb;
+      f.s.width = f.s.height = size; f.s.tint = tint;
+      f.d.visible = !!sk;
+      if (sk) { f.d.texture = sk.detail; f.d.width = f.d.height = size; }
+      f.wrap.position.set(sx, sy); f.wrap.alpha = 1; f.wrap.visible = true;
+      w.n++;
+    }
+    return w.promise;
+  }
+  /** Resolves when every flier launched under this waveId has reached its target (or at once if none). */
+  waitLanding(waveId) {
+    const w = this._waves.get(waveId);
+    return w ? w.promise : Promise.resolve();
+  }
+  /** The landed cells have been painted: hide the parked fliers. */
+  finishWave(waveId) {
+    const w = this._waves.get(waveId);
+    if (!w) return;
+    for (const f of this.fliers || []) if (f.wave === waveId) { f.landed = true; f.u = 2; f.wrap.visible = false; f.wrap.position.set(-9999, -9999); }
+    this._settle(w);
+    this._waves.delete(waveId);
+  }
+  _settle(w) { w.n = 0; if (w.resolve) { const r = w.resolve; w.resolve = null; r(); } }
+  /** Cancel everything in flight (match left mid-chain, board rebuilt). */
+  clearFlights() {
+    for (const w of this._waves.values()) this._settle(w);
+    this._waves.clear();
+    for (const f of this.fliers || []) { f.landed = true; f.u = 2; f.wrap.visible = false; f.wrap.position.set(-9999, -9999); }
+  }
+  _tickFliers(dt) {
+    if (!this.fliers) return;
+    const S = (window.__blastTime || 1) * dt * (1000 / 60);     // dt is in 60Hz frames → ms
+    for (const f of this.fliers) {
+      if (f.landed) continue;
+      f.u = Math.min(1, f.u + S / f.T);
+      const e = 1 - (1 - f.u) * (1 - f.u);                        // ease-out: fast leave, soft landing
+      f.wrap.x = f.sx + (f.tx - f.sx) * e;
+      f.wrap.y = f.sy + (f.ty - f.sy) * e;
+      const sc = 1 + 0.25 * Math.sin(Math.PI * f.u);              // swells mid-flight
+      f.s.width = f.s.height = f.size * sc;
+      if (f.d.visible) f.d.width = f.d.height = f.size * sc;
+      if (f.u >= 1) {
+        f.landed = true;                                            // parked on the target until finishWave()
+        const w = this._waves.get(f.wave);
+        if (w && --w.n <= 0) this._settle(w);
+      }
+    }
+  }
+  /** Landing squash on a cell's orbs (not the tile — the tile pop is the explosion). */
+  squash(x, y) { const c = this.cells[y * this.cols + x]; if (c) c.landT = 1; }
+  /** A few sparks where an orb lands — board coordinates, no layout read. */
+  landSpark(x, y, colorStr, n = 3) {
+    this._ensureParticles();
+    const step = this.size + this.gap;
+    const cx = x * step + this.size / 2, cy = y * step + this.size / 2;
+    const tint = cssColor(colorStr);
+    for (let i = 0; i < n; i++) {
+      this.pHead = (this.pHead + 1) % this.pool.length;
+      const p = this.pool[this.pHead];
+      const a = Math.random() * Math.PI * 2, v = 0.8 + Math.random() * 1.6;
+      p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+      p.grav = 0.05; p.drag = 0.96;
+      p.life = 1; p.decay = 0.05 + Math.random() * 0.03;
+      const sz = Math.max(2, this.size * 0.07);
+      p.s.width = p.s.height = sz;
+      p.s.tint = tint; p.s.alpha = 1; p.s.visible = true;
+      p.s.position.set(cx, cy);
+    }
+  }
+
   // ── effects ────────────────────────────────────────────────────────────────
   pop(x, y) { const c = this.cells[y * this.cols + x]; if (c) c.popT = 1; }
   press(x, y, on) { const c = this.cells[y * this.cols + x]; if (c) this._pressAnim(c, on); }
@@ -585,12 +707,18 @@ export class GPUBoard {
   _tick(dt) {
     this.t += dt;
     this._tickParticles(dt);
+    this._tickFliers(dt);
     const low = window.__gfxTier === "low";
     for (const c of this.cells) {
       if (!c) continue;
       if (c.popT > 0) { c.popT = Math.max(0, c.popT - dt * 0.12 * (window.__blastTime || 1)); c.root.scale.set(1 + 0.14 * Math.sin(Math.PI * (1 - c.popT))); }
       else if (c.pressT > 0) { c.root.scale.set(0.9); }
       else if (c.root.scale.x !== 1) c.root.scale.set(1);
+      if (c.landT > 0) {                                         // orbs squash as they land
+        c.landT = Math.max(0, c.landT - dt * 0.11 * (window.__blastTime || 1));
+        const u = 1 - c.landT;
+        c.content.scale.set(1 + 0.22 * Math.sin(Math.PI * u) * (1 - u * 0.4));
+      } else if (c.content.scale.x !== 1) c.content.scale.set(1);
       if (!low && c.state.count >= 3 && c.spark) {
         c.spark.alpha = 0.55 + 0.45 * Math.sin(this.t * 0.55 + c.x);
         if (window.__gfxTier === "high") c.content.rotation = 0.02 * Math.sin(this.t * 0.5 + c.y);

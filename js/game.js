@@ -81,7 +81,7 @@ let matchGen = 0;
 const aiWatchdogMs = () => Math.round(5000 + rows * cols * 70);
 let aiWatchdog = 0;
 let hintJob = null;          // 💡 search running in its own worker (see useHint)
-function newMatchGen() { matchGen++; resolving = false; clearTimeout(aiWatchdog); cancelHint(); }
+function newMatchGen() { matchGen++; resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
 let replayCurrentId = null;  // id of the replay being watched (for Restart)
 let turnsSinceHint = 0;      // adaptive: how long since the player last asked for help
 let lastNudgeTurn = -99;     // adaptive: avoid nagging every turn
@@ -1971,7 +1971,7 @@ function runSpeedPreview() {
   document.getElementById("speedPreviewPct").textContent = blastSpeed() + "%";
   const cells = [...box.querySelectorAll(".spv-cell")];
   cells.forEach(c => c.classList.remove("boom"));
-  const hop = Math.max(170, gfxWaveDelays()[0] + 130);
+  const hop = Math.max(170, Math.round(flightMs(0) * blastFactor() / slowMoBoost) + 60);
   const dur = Math.round(260 * blastFactor());
   const colors = ["#ff4455", "#00ffcc", "#ffd700"];
   cells.forEach((c, i) => {
@@ -2012,10 +2012,15 @@ function applyCellGap(px) {
   if (gpu && gpu.rows) gpu.resize(lastCellSize);     // re-lay cells with the new gap
   refitBoard();                                      // cell size may change to keep the board on screen
 }
-function gfxWaveDelays() {
-  const base = window.__gfxTier === "low" ? [70, 30, 12] : window.__gfxTier === "high" ? [40, 16, 8] : [50, 20, 8];
-  const f = blastFactor() / slowMoBoost;
-  return base.map(d => Math.round(d * f));
+// How long an orb takes to fly to the next cell, in ms at 100% blast speed. The
+// renderer's ticker scales it by the live timescale (Settings slider + mega-chain
+// dip), so this is the chain's rhythm: one wave per landing. Long chains speed up
+// in steps so a 100-wave chain still ends in a few seconds — but nothing jumps.
+let waveSeq = 0;
+function flightMs(wave) {
+  const base = window.__gfxTier === "low" ? 115 : 130;
+  const k = wave >= 100 ? 0.3 : wave >= 60 ? 0.45 : wave >= 25 ? 0.7 : 1;
+  return Math.max(34, Math.round(base * k));
 }
 // ── PERFORMANCE ADVISOR ───────────────────────────────────────────────────────
 // If a chain visibly stutters on this device, gently guide the player (once):
@@ -2249,30 +2254,42 @@ async function resolveReactions() {
     const step = Math.max(1, Math.ceil(wave.length / MAX_BURSTS));
     const bursts = showFX ? wave.filter((_, i) => i % step === 0).map(([x, y]) => centreOf(x, y)) : [];
 
-    // Orb comets launch from every exploder toward the cells it feeds (GPU, not low tier)
-    if (gpu && !lowGfx && wave.length <= 8)
-      for (const [x, y] of wave) gpu.flyOrbs(x, y, neighbors(x, y, rows, cols, board), color);
-
     // 2) MODEL phase — apply every explosion in the wave
     const dirty = new Set();
+    const receivers = new Set();
+    const launched = [];                        // [x, y, targets, orbs left behind]
     for (const [x, y] of wave) {
       const cap = capacity(x, y, rows, cols, board);
       const cell = board[y][x];
+      const targets = neighbors(x, y, rows, cols, board);
+      launched.push([x, y, targets, Math.max(0, cell.count - cap)]);
       cell.count -= cap;
       if (cell.count === 0) cell.owner = -1;
       dirty.add(y * cols + x);
-      for (const [nx, ny] of neighbors(x, y, rows, cols, board)) {
+      for (const [nx, ny] of targets) {
         board[ny][nx].owner = current;
         board[ny][nx].count += 1;
         dirty.add(ny * cols + nx);
+        receivers.add(ny * cols + nx);
       }
     }
 
-    // 3) WRITE phase — each dirty cell drawn once; pop only the exploders
-    for (const k of dirty) paintCell(k % cols, Math.floor(k / cols));
-    for (const [x, y] of wave) {
-      if (gpu) gpu.pop(x, y);
-      else boardEl.children[y * cols + x]?.classList.add("pop");
+    // 3) LAUNCH phase — the orbs leave. On the GPU board each exploder shows only
+    // what stays behind (usually nothing) and its orbs fly to the neighbours; the
+    // neighbours keep their old look until the orbs land (step 5). The DOM board
+    // has no fliers and repaints everything at once, as it always did.
+    const waveId = ++waveSeq;
+    const T = flightMs(loops);
+    if (gpu) {
+      for (const [x, y, targets, left] of launched) {
+        const cap = capacity(x, y, rows, cols, board);
+        gpu.updateCell(x, y, { owner: left > 0 ? current : -1, count: left, isBlocked: false, critical: left > 0 && left === cap - 1 }, color);
+        gpu.pop(x, y);
+        gpu.launch(waveId, x, y, targets, color, T);
+      }
+    } else {
+      for (const k of dirty) paintCell(k % cols, Math.floor(k / cols));
+      for (const [x, y] of wave) boardEl.children[y * cols + x]?.classList.add("pop");
     }
     for (const [bx, by] of bursts) spawnBlast(bx, by, color);
     // Lightning arcs: link up to three of this wave's blasts to the nearest blast of the last wave
@@ -2290,14 +2307,23 @@ async function resolveReactions() {
 
     findExplosions();
 
-    // Adaptive delay: small chains get smooth 50ms, huge chains resolve fast
-    const [d1, d2, d3] = gfxWaveDelays();
-    const waveDelay = loops < 25 ? d1 : loops < 60 ? d2 : d3;
+    // 4) WAIT for the orbs to land. The GPU board resolves this from its ticker
+    // (frame-aligned, and it honours slow motion because the flight itself is
+    // scaled); the DOM board waits the same time on a timer.
+    const expected = T * blastFactor() / slowMoBoost;
     const _t0 = performance.now();
-    await sleep(waveDelay);
+    if (gpu) await gpu.waitLanding(waveId); else await sleep(Math.round(expected));
     if (gen !== matchGen) return;               // match abandoned mid-chain — touch nothing
-    if (performance.now() - _t0 > waveDelay + 120) badWaves++;   // this wave visibly stuttered
-    if (!gpu) for (const [x, y] of wave) boardEl.children[y * cols + x]?.classList.remove("pop");
+    if (performance.now() - _t0 > expected + 120) badWaves++;   // this wave visibly stuttered
+
+    // 5) LAND — now the board shows the result of the wave
+    if (gpu) {
+      for (const k of dirty) paintCell(k % cols, Math.floor(k / cols));
+      if (!lowGfx) for (const k of receivers) { gpu.squash(k % cols, Math.floor(k / cols)); gpu.landSpark(k % cols, Math.floor(k / cols), color, 2); }
+      gpu.finishWave(waveId);                   // painted first, then the parked fliers vanish: no empty frame
+    } else {
+      for (const [x, y] of wave) boardEl.children[y * cols + x]?.classList.remove("pop");
+    }
   }
 
   maybePerfAdvisor(badWaves, waveCount);
