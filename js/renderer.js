@@ -582,7 +582,7 @@ export class GPUBoard {
    * — game.js paints the landed cell first, then calls it, so an orb is never
    * invisible for a frame between "flying" and "in the cell".
    */
-  launch(waveId, x, y, targets, colorStr, T) {
+  launch(waveId, x, y, targets, colorStr, T, walls = []) {
     this._ensureFliers();
     const step = this.size + this.gap;
     const sx = x * step + this.size / 2, sy = y * step + this.size / 2;
@@ -591,20 +591,22 @@ export class GPUBoard {
     const size = this.size * 0.5 * this.orbScale();
     let w = this._waves.get(waveId);
     if (!w) { w = { n: 0, resolve: null, promise: null }; w.promise = new Promise(r => { w.resolve = r; }); this._waves.set(waveId, w); }
-    for (const [txc, tyc] of targets) {
+    const spawn = ([txc, tyc], absorbed) => {
       this.fHead = (this.fHead + 1) % this.fliers.length;
       const f = this.fliers[this.fHead];
       if (!f.landed && f.wave !== waveId) { const old = this._waves.get(f.wave); if (old) this._settle(old); }   // pool wrapped: retire the old one
       f.sx = sx; f.sy = sy;
       f.tx = txc * step + this.size / 2; f.ty = tyc * step + this.size / 2;
-      f.u = 0; f.T = Math.max(1, T); f.wave = waveId; f.landed = false; f.size = size;
+      f.u = 0; f.T = Math.max(1, T); f.wave = waveId; f.landed = false; f.size = size; f.absorbed = absorbed;
       f.s.texture = sk ? sk.base : this.tex.orb;
       f.s.width = f.s.height = size; f.s.tint = tint;
       f.d.visible = !!sk;
       if (sk) { f.d.texture = sk.detail; f.d.width = f.d.height = size; }
       f.wrap.position.set(sx, sy); f.wrap.alpha = 1; f.wrap.visible = true;
       w.n++;
-    }
+    };
+    for (const t of targets) spawn(t, false);
+    for (const t of walls) spawn(t, true);          // absorbed: flies into the wall and fizzles there
     return w.promise;
   }
   /** Resolves when every flier launched under this waveId has reached its target (or at once if none). */
@@ -636,11 +638,14 @@ export class GPUBoard {
       const e = 1 - (1 - f.u) * (1 - f.u);                        // ease-out: fast leave, soft landing
       f.wrap.x = f.sx + (f.tx - f.sx) * e;
       f.wrap.y = f.sy + (f.ty - f.sy) * e;
-      const sc = 1 + 0.25 * Math.sin(Math.PI * f.u);              // swells mid-flight
+      const sc = f.absorbed ? Math.max(0.05, 1 - f.u * f.u)          // into a wall: shrinks away to nothing
+                            : 1 + 0.25 * Math.sin(Math.PI * f.u);   // swells mid-flight
       f.s.width = f.s.height = f.size * sc;
       if (f.d.visible) f.d.width = f.d.height = f.size * sc;
+      if (f.absorbed) f.wrap.alpha = Math.max(0, 1 - f.u * 1.15);
       if (f.u >= 1) {
         f.landed = true;                                            // parked on the target until finishWave()
+        if (f.absorbed) { f.wrap.visible = false; f.wrap.position.set(-9999, -9999); }
         const w = this._waves.get(f.wave);
         if (w && --w.n <= 0) this._settle(w);
       }

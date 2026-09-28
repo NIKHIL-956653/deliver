@@ -2262,7 +2262,12 @@ async function resolveReactions() {
       const cap = capacity(x, y, rows, cols, board);
       const cell = board[y][x];
       const targets = neighbors(x, y, rows, cols, board);
-      launched.push([x, y, targets, Math.max(0, cell.count - cap)]);
+      // Orbs sent into a wall are absorbed (classic rule). They still fly — into
+      // the wall, where they fizzle — so the count of orbs leaving always matches
+      // the capacity the player sees. Holes (custom boards) get nothing.
+      const walls = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
+        .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cols && ny < rows && board[ny][nx].isBlocked && !board[ny][nx].hidden);
+      launched.push([x, y, targets, Math.max(0, cell.count - cap), walls]);
       cell.count -= cap;
       if (cell.count === 0) cell.owner = -1;
       dirty.add(y * cols + x);
@@ -2281,11 +2286,11 @@ async function resolveReactions() {
     const waveId = ++waveSeq;
     const T = flightMs(loops);
     if (gpu) {
-      for (const [x, y, targets, left] of launched) {
+      for (const [x, y, targets, left, walls] of launched) {
         const cap = capacity(x, y, rows, cols, board);
         gpu.updateCell(x, y, { owner: left > 0 ? current : -1, count: left, isBlocked: false, critical: left > 0 && left === cap - 1 }, color);
         gpu.pop(x, y);
-        gpu.launch(waveId, x, y, targets, color, T);
+        gpu.launch(waveId, x, y, targets, color, T, walls);
       }
     } else {
       for (const k of dirty) paintCell(k % cols, Math.floor(k / cols));
