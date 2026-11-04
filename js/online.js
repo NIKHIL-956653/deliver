@@ -166,6 +166,7 @@ let myName = "";
 let myColor = null;        // null until claimed; lobby assigns the first free one
 let gridChoice = "6x6";
 let matchIds = [];         // client ids locked in at match start
+let matchRows = 0, matchCols = 0;
 let curTurn = 0;           // whose turn the game says it is
 let botSlots = new Set();  // slots whose player dropped — driven by the controller
 let botThinking = false;
@@ -272,23 +273,34 @@ function wireTransport() {
     if (!inMatch) { renderLobby(); return; }
     syncBotSlots();          // mid-match disconnect → AI takes that seat
   });
-  transport.on("start", payload => {
+  transport.on("start", (payload, from) => {
     // Everyone (host included, via self-delivery) starts from the same payload.
-    const slot = payload.order.indexOf(clientId);
+    // Only the host (first in join order) may send it, and the payload must be
+    // shaped like one the host would build.
+    if (inMatch || !from || from !== roster[0]?.id) return;
+    if (!payload || !Array.isArray(payload.order) || payload.order[0] !== from) return;
+    if (!gridOk(payload.rows) || !gridOk(payload.cols)) return;
+    const order = payload.order.slice(0, MAX_PLAYERS).map(String);
+    const slot = order.indexOf(clientId);
     if (slot === -1) { setStatus("Room is full — match started without you", "#ff4757"); return; }
-    const players = (Array.isArray(payload.players) ? payload.players : []).map((p, i) => ({
+    const players = (Array.isArray(payload.players) ? payload.players : []).slice(0, order.length).map((p, i) => ({
       name: cleanName(p?.name), color: cleanColor(p?.color) || SLOT_COLORS[i % SLOT_COLORS.length],
     }));
+    if (players.length !== order.length) return;
     mySlot = slot;
     inMatch = true;
-    matchIds = payload.order.slice();
+    matchIds = order;
+    matchRows = payload.rows; matchCols = payload.cols;
     curTurn = 0; botSlots = new Set(); botThinking = false;
     sendSeq = 0; recvSeq = 0;
     hide(ui.modal);
-    hooks.startMatch({ players, rows: payload.rows, cols: payload.cols, mySlot });
+    hooks.startMatch({ players, rows: matchRows, cols: matchCols, mySlot });
   });
-  transport.on("move", m => {
+  transport.on("move", (m, from) => {
     if (!inMatch) return;
+    if (!m || ![m.seq, m.slot, m.x, m.y].every(Number.isInteger)) return;
+    if (m.x < 0 || m.x >= matchCols || m.y < 0 || m.y >= matchRows) return;
+    if (!moveAllowedFrom(from, m.slot)) return;      // a seat only its owner (or its bot driver) can move
     if (m.seq !== recvSeq + 1) {                     // missed a message → phase-1 bail-out
       endWithNote("⚠️ Connection hiccup — the boards went out of sync. Please make a new room.");
       return;
@@ -307,6 +319,18 @@ function wireTransport() {
 function slotConnected(slot) {
   const id = matchIds[slot];
   return !!id && roster.some(p => p.id === id);
+}
+const gridOk = n => Number.isInteger(n) && n >= 3 && n <= 16;
+
+// Who may move a seat: its owner, or — once the owner has dropped — the single
+// connected client that drives bots. Sender ids are self-reported on an anonymous
+// channel, so this stops a peer moving for a seat it never claimed; it does not
+// stop a peer that impersonates another's client id (that needs server-side
+// identity, see RELEASE-CHECKLIST.md).
+function moveAllowedFrom(from, slot) {
+  if (!from || slot < 0 || slot >= matchIds.length) return false;
+  if (from === matchIds[slot]) return true;
+  return !slotConnected(slot) && from === matchIds[controllerSlot()];
 }
 function controllerSlot() {
   for (let i = 0; i < matchIds.length; i++) if (slotConnected(i)) return i;

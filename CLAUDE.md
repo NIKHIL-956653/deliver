@@ -26,6 +26,7 @@ Security regression checks (each starts its own server, no setup needed):
 
 ```bash
 node tools/online-xss-check.js      # peer names/colours in Virtual PvP are never parsed as HTML
+node tools/online-spoof-check.js    # only the host can start; a peer can only move its own seat
 ```
 
 ## Architecture
