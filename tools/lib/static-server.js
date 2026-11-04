@@ -16,7 +16,24 @@ const MIME = {
   '.pdf': 'application/pdf',
 };
 
+// The response headers Netlify adds in production (netlify.toml [headers.values]),
+// so the checks run under the same Content-Security-Policy as the deployed site.
+function productionHeaders() {
+  const out = {};
+  try {
+    const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
+    const block = toml.split('[headers.values]')[1] || '';
+    for (const line of block.split('\n')) {
+      const m = line.match(/^\s*([A-Za-z-]+)\s*=\s*"(.*)"\s*$/);
+      if (m) out[m[1]] = m[2];
+    }
+  } catch {}
+  delete out['Cache-Control'];
+  return out;
+}
+
 function serve() {
+  const headers = productionHeaders();
   const server = http.createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p.endsWith('/')) p += 'index.html';
@@ -24,7 +41,7 @@ function serve() {
     if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      res.writeHead(200, { ...headers, 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
       res.end(data);
     });
   });

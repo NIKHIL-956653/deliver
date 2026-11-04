@@ -7,3 +7,13 @@
     Cache-Control = "public, max-age=3600"
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # Scripts and styles come from this origin only. 'unsafe-inline' stays for
+    # the inline <script> blocks in index.html and the many style="" attributes;
+    # moving those scripts into files would let it be dropped for script-src.
+    # 'unsafe-eval' is required by PixiJS 7 (it compiles shader glue with
+    # new Function); without it the GPU renderer fails and the game silently
+    # falls back to the DOM board. The @pixi/unsafe-eval plugin removes that need.
+    # connect-src covers the Supabase REST/Realtime endpoints and PostHog.
+    # Verify any change with: node tools/csp-check.js
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://us.i.posthog.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"

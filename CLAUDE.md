@@ -27,7 +27,10 @@ Security regression checks (each starts its own server, no setup needed):
 ```bash
 node tools/online-xss-check.js      # peer names/colours in Virtual PvP are never parsed as HTML
 node tools/online-spoof-check.js    # only the host can start; a peer can only move its own seat
+node tools/csp-check.js             # the production CSP from netlify.toml breaks nothing (both renderers)
 ```
+
+The test server in `tools/lib/static-server.js` applies the headers from `netlify.toml`, so all three checks run under the production Content-Security-Policy.
 
 ## Architecture
 
