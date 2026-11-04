@@ -38,6 +38,7 @@ import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings,
 import { initMagma, drawMagma, stopMagma, magmaSettings as lavaRainSettings } from "./magma.js";
 import { startAmbient, stopAmbient, triggerLightning } from "./ambient.js";
 import { ORB_SKIN_DEFS } from "./orbskins.js";
+import { escapeHtml } from "./html.js";
 
 const $ = s => document.querySelector(s);
 const boardEl = $("#board");
@@ -2984,12 +2985,12 @@ function showGameOver(t, m, w, playerWon = false) {
   if (hasAI && playerWon) {
     showAchievementReveal(() => {
       modalTitle.textContent = t;
-      modalBody.innerHTML = m;
+      modalBody.textContent = m;             // m carries a player name — never HTML
       gameModal.style.display = "flex";
     });
   } else {
     modalTitle.textContent = t;
-    modalBody.innerHTML = m;
+    modalBody.textContent = m;
     gameModal.style.display = "flex";
   }
 }
@@ -3295,11 +3296,20 @@ async function openLeaderboardModal() {
   rows_data.forEach((row, i) => {
     const tr = document.createElement("tr");
     tr.style.borderBottom = "1px solid #1a1a1a";
-    const score = gameMode === 'timeAttack' ? (row.score / 1000).toFixed(1) + "s" : row.score;
-    tr.innerHTML = `<td style="padding:6px 4px;color:#666;">${i+1}</td>
-      <td style="padding:6px 4px;">${row.player_name}</td>
-      <td style="padding:6px 4px;text-align:right;color:#00ffcc;">${score}</td>
-      <td style="padding:6px 4px;text-align:right;color:#888;">${row.ai_difficulty || '-'}</td>`;
+    const score = gameMode === 'timeAttack' ? (Number(row.score) / 1000).toFixed(1) + "s" : row.score;
+    // Rows come from a table anyone can insert into — text only, never markup.
+    const cells = [
+      [i + 1, "padding:6px 4px;color:#666;"],
+      [row.player_name, "padding:6px 4px;"],
+      [score, "padding:6px 4px;text-align:right;color:#00ffcc;"],
+      [row.ai_difficulty || '-', "padding:6px 4px;text-align:right;color:#888;"],
+    ];
+    for (const [text, css] of cells) {
+      const td = document.createElement("td");
+      td.style.cssText = css;
+      td.textContent = String(text ?? "");
+      tr.appendChild(td);
+    }
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
@@ -3407,8 +3417,8 @@ function openReplaysModal() {
       row.className = "replay-row";
       row.innerHTML = `
         <div class="replay-info">
-          <span class="replay-winner" style="color:${r.players[r.winner]?.color || '#00ffcc'}">${r.winnerName || '?'} won</span>
-          <span class="replay-meta">${r.mode} · ${r.gridLabel} · ${r.moves.length} moves</span>
+          <span class="replay-winner" style="color:${escapeHtml(r.players[r.winner]?.color || '#00ffcc')}">${escapeHtml(r.winnerName || '?')} won</span>
+          <span class="replay-meta">${escapeHtml(r.mode)} · ${escapeHtml(r.gridLabel)} · ${r.moves.length} moves</span>
           <span class="replay-date">${dateStr}</span>
         </div>
         <div class="replay-actions">

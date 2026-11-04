@@ -22,6 +22,12 @@ node tools/headless-check.js
 
 Requires a local server running on port 8000. Uses Playwright headless browser to verify page load, board rendering, and theme application.
 
+Security regression checks (each starts its own server, no setup needed):
+
+```bash
+node tools/online-xss-check.js      # peer names/colours in Virtual PvP are never parsed as HTML
+```
+
 ## Architecture
 
 **Entry point:** `index.html` — contains all UI (menus, game board, modals, overlays). All JS is loaded as ES6 modules via `<script type="module" src="js/game.js">`.

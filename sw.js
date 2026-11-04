@@ -9,7 +9,7 @@ const SHELL = [
   "./js/storage.js", "./js/levels.js", "./js/player.js", "./js/matrix.js", "./js/magma.js",
   "./js/premium.js", "./js/haptics.js", "./js/analytics.js", "./js/leaderboard.js", "./js/leaderboard-config.js",
   "./js/renderer.js", "./js/online.js", "./js/sharecard.js", "./js/boardeditor.js",
-  "./js/clip.js", "./js/notify.js", "./js/ambient.js", "./js/orbskins.js", "./js/puzzles.js",
+  "./js/clip.js", "./js/notify.js", "./js/ambient.js", "./js/orbskins.js", "./js/puzzles.js", "./js/html.js",
   "./sounds/click.mp3", "./sounds/explode.mp3", "./sounds/win.mp3",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png", "./icons/apple-touch-icon.png",
 ];

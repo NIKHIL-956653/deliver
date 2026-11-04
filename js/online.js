@@ -25,7 +25,19 @@ import { track } from "./analytics.js";
 
 const SLOT_COLORS = ["#ff4757", "#2ed573", "#3742fa", "#ffa502", "#800080", "#ecc668", "#00e5ff", "#ff5ec4"];
 const MAX_PLAYERS = 8;
+const MAX_NAME = 12;
 const clientId = "c_" + Math.random().toString(36).slice(2, 10);
+
+// Everything that arrives from the channel is another player's input. Names are
+// plain text (never markup), colours must be one of ours, and the lobby is built
+// with textContent so nothing a peer sends is ever parsed as HTML.
+function cleanName(v) {
+  return String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_NAME) || "Player";
+}
+function cleanColor(v) { return SLOT_COLORS.includes(v) ? v : null; }
+function cleanPeer(p) {
+  return { id: String(p?.id ?? ""), name: cleanName(p?.name), color: cleanColor(p?.color), joinedAt: Number(p?.joinedAt) || 0 };
+}
 
 // localStorage.neon_vpvp_local = "1" forces same-device mode (used by automated tests).
 const FORCE_LOCAL = (() => { try { return localStorage.getItem("neon_vpvp_local") === "1"; } catch { return false; } })();
@@ -230,7 +242,7 @@ function setStatus(msg, color) {
 }
 
 async function enterRoom(code) {
-  myName = (ui.name.value || "").trim().slice(0, 12) || "Player";
+  myName = cleanName(ui.name.value);
   localStorage.setItem("neon_vpvp_name", myName);
   isHost = !code;
   roomCode = code || String(Math.floor(100000 + Math.random() * 900000));
@@ -256,7 +268,7 @@ async function enterRoom(code) {
 
 function wireTransport() {
   transport.onRoster(list => {
-    roster = list.slice(0, MAX_PLAYERS);
+    roster = list.slice(0, MAX_PLAYERS).map(cleanPeer);
     if (!inMatch) { renderLobby(); return; }
     syncBotSlots();          // mid-match disconnect → AI takes that seat
   });
@@ -264,13 +276,16 @@ function wireTransport() {
     // Everyone (host included, via self-delivery) starts from the same payload.
     const slot = payload.order.indexOf(clientId);
     if (slot === -1) { setStatus("Room is full — match started without you", "#ff4757"); return; }
+    const players = (Array.isArray(payload.players) ? payload.players : []).map((p, i) => ({
+      name: cleanName(p?.name), color: cleanColor(p?.color) || SLOT_COLORS[i % SLOT_COLORS.length],
+    }));
     mySlot = slot;
     inMatch = true;
     matchIds = payload.order.slice();
     curTurn = 0; botSlots = new Set(); botThinking = false;
     sendSeq = 0; recvSeq = 0;
     hide(ui.modal);
-    hooks.startMatch({ players: payload.players, rows: payload.rows, cols: payload.cols, mySlot });
+    hooks.startMatch({ players, rows: payload.rows, cols: payload.cols, mySlot });
   });
   transport.on("move", m => {
     if (!inMatch) return;
@@ -369,8 +384,12 @@ function renderLobby() {
   roster.forEach((p, i) => {
     const row = document.createElement("div");
     row.className = "vpvp-player";
-    row.innerHTML = `<span class="vpvp-dot" style="background:${p.color || SLOT_COLORS[i]}"></span>
-      <span>${p.name || "Player"}${p.id === clientId ? " (you)" : ""}${i === 0 ? " · host" : ""}</span>`;
+    const dot = document.createElement("span");
+    dot.className = "vpvp-dot";
+    dot.style.background = p.color || SLOT_COLORS[i];
+    const label = document.createElement("span");
+    label.textContent = `${p.name}${p.id === clientId ? " (you)" : ""}${i === 0 ? " · host" : ""}`;
+    row.append(dot, " ", label);
     ui.players.appendChild(row);
   });
 
@@ -402,7 +421,7 @@ function hostStart() {
     let col = p.color;
     if (!col || used.includes(col)) col = SLOT_COLORS.find(sc => !used.includes(sc)) || SLOT_COLORS[i];
     used.push(col);
-    return { name: p.name || "Player", color: col };
+    return { name: p.name, color: col };
   });
   transport.send("start", { order: roster.map(p => p.id), players, cols: c, rows: r });
 }

@@ -12,6 +12,8 @@
 // playable cell reachable from every other — an island nobody can reach would
 // let a player hide forever and the match would never end.
 
+import { escapeHtml } from "./html.js";
+
 const KEY = "neon_custom_boards";
 export const MAX_SLOTS = 4;
 export const MAX_COLS = 12;
@@ -207,7 +209,7 @@ function openList() {
     const row = document.createElement("div");
     row.className = "be-row";
     const v = validate(l);
-    row.innerHTML = `<div class="be-row-info"><strong>${l.name}</strong>
+    row.innerHTML = `<div class="be-row-info"><strong>${escapeHtml(l.name)}</strong>
       <span>${l.cols}×${l.rows} · ${v.ok ? `${v.playable} cells · up to ${seats(l)} players` : "needs fixing"}</span></div>`;
     const acts = document.createElement("div");
     acts.className = "be-row-acts";
