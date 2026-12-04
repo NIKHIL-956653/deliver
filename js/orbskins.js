@@ -23,13 +23,10 @@
 // Sai's call (2026-09-22): the expanded skin set (dice/billiard/atom counters,
 // planet, gem, eyeball, skull, coin, love) didn't land — roster REWOUND to the
 // original four. The draw functions stay below, unused, in case any come back;
-// the two-layer engine stays because it is what makes Fire/Ice/Electric render
-// at all in the GPU renderer (they were silently dead before it).
+// the two-layer engine stays for skins with fixed-colour detail.
+// 2026-12-05 (Nikhil): Fire, Ice and Electric removed; saved picks fall back to Classic.
 export const ORB_SKIN_DEFS = [
   { id: "default",       label: "Classic",  preview: "🔵", coinPrice: 0,   mode: "orb" },
-  { id: "skin-fire",     label: "Fire",     preview: "🔴", coinPrice: 200, mode: "orb" },
-  { id: "skin-ice",      label: "Ice",      preview: "🩵", coinPrice: 400, mode: "orb" },
-  { id: "skin-electric", label: "Electric", preview: "💚", coinPrice: 600, mode: "orb" },
 ];
 
 export function orbSkinMode(id) {
@@ -70,68 +67,6 @@ function shine(g, px) {
 }
 
 /* ── orb-mode skins: {base, detail} ───────────────────────────────────────── */
-
-function skinFire(px) {
-  const [b, bg] = cv(px);
-  // hot core, dark rim — reads as an ember in any player colour
-  const grad = bg.createRadialGradient(px * 0.5, px * 0.55, px * 0.04, px * 0.5, px * 0.5, px * 0.5);
-  grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.35, "#e8e8e8");
-  grad.addColorStop(0.75, "#8a8a8a"); grad.addColorStop(1, "#3c3c3c");
-  bg.fillStyle = grad;
-  bg.beginPath(); bg.arc(px / 2, px / 2, px / 2 - 1, 0, Math.PI * 2); bg.fill();
-
-  const [d, dg] = cv(px);
-  dg.strokeStyle = "rgba(20,0,0,0.55)"; dg.lineWidth = px * 0.03; dg.lineCap = "round";
-  for (let i = 0; i < 4; i++) {                       // magma cracks
-    const a = (i / 4) * Math.PI * 2 + 0.5;
-    dg.beginPath();
-    dg.moveTo(px / 2 + Math.cos(a) * px * 0.16, px / 2 + Math.sin(a) * px * 0.16);
-    dg.quadraticCurveTo(px / 2 + Math.cos(a + 0.5) * px * 0.3, px / 2 + Math.sin(a + 0.5) * px * 0.3,
-                        px / 2 + Math.cos(a + 0.3) * px * 0.44, px / 2 + Math.sin(a + 0.3) * px * 0.44);
-    dg.stroke();
-  }
-  const core = dg.createRadialGradient(px * 0.5, px * 0.52, 0, px * 0.5, px * 0.52, px * 0.26);
-  core.addColorStop(0, "rgba(255,255,230,1)"); core.addColorStop(0.45, "rgba(255,240,180,0.7)"); core.addColorStop(1, "rgba(255,220,120,0)");
-  dg.fillStyle = core;
-  dg.beginPath(); dg.arc(px * 0.5, px * 0.52, px * 0.26, 0, Math.PI * 2); dg.fill();
-  return { base: b, detail: d };
-}
-
-function skinIce(px) {
-  const [b, bg] = cv(px);
-  ball(bg, px);
-  const [d, dg] = cv(px);
-  dg.strokeStyle = "rgba(230,248,255,0.85)"; dg.lineWidth = px * 0.028; dg.lineCap = "round";
-  // frost facets: three straight fracture lines + tick branches
-  const lines = [[0.2, 0.65, 0.75, 0.25], [0.3, 0.25, 0.68, 0.72], [0.18, 0.42, 0.6, 0.5]];
-  for (const [x1, y1, x2, y2] of lines) {
-    dg.beginPath(); dg.moveTo(px * x1, px * y1); dg.lineTo(px * x2, px * y2); dg.stroke();
-    const mx = px * (x1 + x2) / 2, my = px * (y1 + y2) / 2;
-    dg.beginPath(); dg.moveTo(mx, my); dg.lineTo(mx + px * 0.09, my - px * 0.07); dg.stroke();
-  }
-  dg.fillStyle = "rgba(240,252,255,0.5)";
-  dg.beginPath(); dg.ellipse(px * 0.36, px * 0.3, px * 0.13, px * 0.08, -0.5, 0, Math.PI * 2); dg.fill();
-  return { base: b, detail: d };
-}
-
-function skinElectric(px) {
-  const [b, bg] = cv(px);
-  ball(bg, px);
-  const [d, dg] = cv(px);
-  dg.strokeStyle = "#ffffff"; dg.lineWidth = px * 0.05; dg.lineJoin = "round"; dg.lineCap = "round";
-  dg.shadowColor = "#ffffff"; dg.shadowBlur = px * 0.08;
-  dg.beginPath();                                     // bolt across the orb
-  dg.moveTo(px * 0.34, px * 0.18);
-  dg.lineTo(px * 0.52, px * 0.44); dg.lineTo(px * 0.42, px * 0.5);
-  dg.lineTo(px * 0.66, px * 0.82);
-  dg.stroke();
-  dg.shadowBlur = 0;
-  dg.fillStyle = "rgba(255,255,255,0.9)";
-  for (const [x, y] of [[0.24, 0.62], [0.74, 0.3], [0.68, 0.6]]) {
-    dg.beginPath(); dg.arc(px * x, px * y, px * 0.025, 0, Math.PI * 2); dg.fill();
-  }
-  return { base: b, detail: d };
-}
 
 function skinCoin(px) {
   const [b, bg] = cv(px);
@@ -350,9 +285,6 @@ function faceAtom(px, n) {
 export function makeSkinArt(id, px) {
   px = Math.max(48, Math.round(px));
   switch (id) {
-    case "skin-fire":     return { mode: "orb", ...skinFire(px) };
-    case "skin-ice":      return { mode: "orb", ...skinIce(px) };
-    case "skin-electric": return { mode: "orb", ...skinElectric(px) };
     case "skin-coin":     return { mode: "orb", ...skinCoin(px) };
     case "skin-planet":   return { mode: "orb", ...skinPlanet(px) };
     case "skin-eye":      return { mode: "orb", ...skinEye(px) };

@@ -102,7 +102,6 @@ let replayTimer = null;
 
 // Set by js/build-flags.js (web) or the Android flavor's copy of it (play / tester).
 const BUILD = window.NEON_BUILD || {};
-let cyberSettings = { scanlines: true };
 let localMagmaSettings = { lavaActive: true, heatActive: true };
 
 function init() {
@@ -248,7 +247,9 @@ function init() {
   const savedTheme = getSavedTheme();
 
   if (savedTheme) {
-    const t = canUseTheme(savedTheme) ? savedTheme : "default";
+    const known = savedTheme === "default" || THEME_IDS.includes(savedTheme);   // retired theme → Neon
+    const t = known && canUseTheme(savedTheme) ? savedTheme : "default";
+    if (!known) saveTheme("default");
     applyTheme(t);
     if (themeSelect) themeSelect.value = t;
     if (sidebarThemeSelect) sidebarThemeSelect.value = t;
@@ -302,23 +303,6 @@ function init() {
     e.currentTarget.textContent = matrixSettings.flashOn ? "FLASH: ON" : "FLASH: OFF";
   });
 
-  // Cyberpunk controls
-  document.getElementById("toggleScanlines")?.addEventListener("click", e => {
-    cyberSettings.scanlines = !cyberSettings.scanlines;
-    document.body.classList.toggle("scanlines-active", cyberSettings.scanlines);
-    e.currentTarget.classList.toggle("active", cyberSettings.scanlines);
-    e.currentTarget.textContent = cyberSettings.scanlines ? "SCANLINES: ON" : "SCANLINES: OFF";
-  });
-  document.getElementById("toggleGlitch")?.addEventListener("click", e => {
-    const on = document.body.classList.toggle("glitch-active");
-    e.currentTarget.classList.toggle("active", on);
-    e.currentTarget.textContent = on ? "GLITCH: ON" : "GLITCH: OFF";
-  });
-  document.getElementById("toggleHUD")?.addEventListener("click", e => {
-    const sharp = document.body.classList.toggle("hud-sharp");
-    e.currentTarget.textContent = sharp ? "HUD: SHARP" : "HUD: ROUND";
-    paintAll();
-  });
 
   // Magma controls
   document.getElementById("toggleLava")?.addEventListener("click", e => {
@@ -424,10 +408,11 @@ function init() {
 // ── PREMIUM ───────────────────────────────────────────────────────────────────
 // Every theme the game knows. Adding one = a body class here, CSS, a swatch in
 // index.html, and (optionally) an ambient canvas in applyTheme().
+// Dec 2026: Cyber, Minimal, Flatline, Clockwork, Wood, Metal, CRT Arcade and
+// Blueprint were retired (Nikhil's pick). A saved retired theme falls back to Neon.
 const THEME_IDS = [
-  "theme-matrix", "theme-cyberpunk", "theme-magma", "theme-electric", "theme-ice", "theme-void",
-  "theme-minimal", "theme-flatline", "theme-steampunk", "theme-wood", "theme-metal",
-  "theme-ocean", "theme-synthwave", "theme-crt", "theme-sakura", "theme-blueprint", "theme-amoled",
+  "theme-matrix", "theme-magma", "theme-electric", "theme-ice", "theme-void",
+  "theme-ocean", "theme-synthwave", "theme-sakura", "theme-amoled",
 ];
 function currentThemeId() {
   return THEME_IDS.find(c => document.body.classList.contains(c)) || "default";
@@ -591,13 +576,10 @@ function closePaywall() {
 function openSidebar() {
   document.getElementById("systemSidebar").classList.add("active");
   document.getElementById("matrixSidebarControls").style.display = "none";
-  document.getElementById("cyberpunkSidebarControls").style.display = "none";
   document.getElementById("magmaSidebarControls").style.display = "none";
 
   if (document.body.classList.contains("theme-matrix"))
     document.getElementById("matrixSidebarControls").style.display = "block";
-  else if (document.body.classList.contains("theme-cyberpunk"))
-    document.getElementById("cyberpunkSidebarControls").style.display = "block";
   else if (document.body.classList.contains("theme-magma"))
     document.getElementById("magmaSidebarControls").style.display = "block";
 
@@ -619,10 +601,6 @@ function applyTheme(t) {
   if (t === "theme-matrix") {
     document.body.classList.add("theme-matrix");
     matrixSettings.rainOn = true; drawMatrix();
-  } else if (t === "theme-cyberpunk") {
-    document.body.classList.add("theme-cyberpunk");
-    if (cyberSettings.scanlines)
-      document.body.classList.add("scanlines-active");
   } else if (t === "theme-magma") {
     document.body.classList.add("theme-magma");
     if (localMagmaSettings.lavaActive) {
