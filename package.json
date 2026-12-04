@@ -1,0 +1,22 @@
+{
+  "name": "neon-chain-reaction",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Neon Chain Reaction — web game + Android app (Capacitor)",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "sync": "node scripts/build-web.mjs && npx cap sync android"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.0.0"
+  }
+}

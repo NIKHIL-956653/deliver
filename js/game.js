@@ -62,7 +62,9 @@ let rows = 9, cols = 9, players = [], playerTypes = [];
 let current = 0, board = [], playing = true, firstMove = [], history = [];
 let scores = [], movesMade = 0, mode = "normal", timer = null;
 let timeLimit = 120, timeLeft = timeLimit;
-let aiTimeout = null, hintsRemaining = 1000, lastMove = null; // TODO: set to 3 before release
+// Play build starts each match with 3 hints; website + tester builds keep 1000 for testing.
+const START_HINTS = (window.NEON_BUILD || {}).lockLevels ? 3 : 1000;
+let aiTimeout = null, hintsRemaining = START_HINTS, lastMove = null;
 let aiWorker = null, aiMoveId = 0;
 let aiCrashes = 0;           // AI thread crashes this session: 2 fresh threads, then main-thread AI
 let sagaCurrentLevel = 0;
@@ -98,6 +100,8 @@ let replaySpeedMs = 800;
 let replayTimer = null;
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Set by js/build-flags.js (web) or the Android flavor's copy of it (play / tester).
+const BUILD = window.NEON_BUILD || {};
 let cyberSettings = { scanlines: true };
 let localMagmaSettings = { lavaActive: true, heatActive: true };
 
@@ -448,7 +452,8 @@ function paintPremiumLocks() {
 function initPremiumUI() {
   // Dev toggle only where there is no real billing (web / localhost)
   const devWrap = document.getElementById("devPremiumWrap");
-  if (devWrap) devWrap.style.display = isMockBilling() ? "" : "none";
+  if (devWrap) devWrap.style.display = isMockBilling() && !BUILD.noAds ? "" : "none";
+  if (BUILD.noAds) { const b = document.getElementById("premiumBadge"); if (b) b.style.display = "none"; }
   document.getElementById("devPremiumToggle")?.addEventListener("click", () => setMockPremium(!isPremium()));
   // Board style: wireframe (default, theme shows through) or tiles
   const bsKey = "neon_board_style";
@@ -1521,7 +1526,7 @@ function resetGame() {
   buildBoardDOM();
 
   lastMove = null;
-  hintsRemaining = 1000; // TODO: set to 3 before release
+  hintsRemaining = START_HINTS;
   updateHintCount();
   updateStatus();
   updateScores();
@@ -1548,7 +1553,7 @@ function initSagaLevel(level) {
   playerMoves = 0;
   history = [];
   lastMove = null;
-  hintsRemaining = 1000; // TODO: set to 3 before release
+  hintsRemaining = START_HINTS;
   hintsUsed = 0;
   turnsSinceHint = 0;
   lastNudgeTurn = -99;
@@ -3180,7 +3185,7 @@ function showLevelSelect() {
 
     const isCompleted = i < saved;
     const isCurrent   = i === saved;
-    const isLocked    = false; // TODO: re-enable before release: i > saved
+    const isLocked    = BUILD.lockLevels ? i > saved : false;   // Play build locks; web + tester builds open every level
 
     if (isCompleted)    btn.classList.add("completed");
     else if (isCurrent) btn.classList.add("current");
@@ -3223,6 +3228,7 @@ function pickSagaLevel(index) {
 }
 
 function showInterstitialAd(callback) {
+  if (BUILD.noAds) { callback(); return; }       // app build: no ads yet, skip straight through
   const modal = document.getElementById("interstitialModal");
   const btn = document.getElementById("interstitialPlayBtn");
   const bar = document.getElementById("interstitialBar");

@@ -1,0 +1,8 @@
+{
+  "appId": "com.thretrix.chainreaction",
+  "appName": "Neon Chain Reaction",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#050608"
+  }
+}
