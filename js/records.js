@@ -45,3 +45,11 @@ export function scoreLineHTML(score, beat = []) {
   const rec = beat.length ? `<div class="cs-rec">🏅 New record: ${beat.map(b => label[b]).join(", ")}</div>` : "";
   return `<div class="cs-line"><span class="cs-grade g-${g.replace("+", "p")}">${g}</span><span class="cs-num">${score}</span><span class="cs-lab">Chain Score</span></div>${rec}`;
 }
+
+/** Survival: rounds cleared in one run. */
+export function submitSurvival(rounds) {
+  const r = load();
+  const isNew = rounds > (r.survivalBest || 0);
+  if (isNew) { r.survivalBest = rounds; save(r); }
+  return { best: r.survivalBest || 0, isNew };
+}

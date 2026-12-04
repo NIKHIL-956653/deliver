@@ -24,7 +24,8 @@ import { shareResult } from "./sharecard.js";
 import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
 import { reviewAfterWin } from "./review.js";
-import { chainScore, gradeFor, submitWin, getRecords, scoreLineHTML } from "./records.js";
+import { getGoals, report as reportGoal, masteryInfo } from "./goals.js";
+import { chainScore, gradeFor, submitWin, getRecords, scoreLineHTML, submitSurvival } from "./records.js";
 import { markAiMove, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
 import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
          clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
@@ -480,6 +481,9 @@ function initPremiumUI() {
   // Phones: default to the tall 6×9 board (fills a portrait screen, ~45% bigger cells than 9×9)
   if (IS_TOUCH && !localStorage.getItem("neon_grid_touched") && gridSelect) { gridSelect.value = "6x9"; gridSelect.dispatchEvent(new Event("change")); }
   gridSelect?.addEventListener("change", () => localStorage.setItem("neon_grid_touched", "1"));
+  document.getElementById("goalsBtn")?.addEventListener("click", openGoalsModal);
+  document.getElementById("survivalBtn")?.addEventListener("click", () => startSurvival(1));
+  updateGoalsButton();
   // Reduce motion: still last-move marker, no screen shake / flash / board pulse.
   applyReduceMotion();
   const atb = document.getElementById("aiThinkingToggle");
@@ -686,6 +690,12 @@ function backToMenu() {
   customLayout = null;
   onlineLeave();                                 // 🧪 vpvp: no-op unless in a room
   if (mode === "online") mode = "normal";
+  if (mode === "survival") {
+    mode = document.getElementById("gameModeSelect")?.value || "normal";
+    document.getElementById("sagaObjective")?.classList.remove("active");
+    useMenuRoster();
+  }
+  updateGoalsButton();
   if (mode === "puzzle") {
     mode = document.getElementById("gameModeSelect")?.value || "normal";
     document.getElementById("puzzleHud").style.display = "none";
@@ -1152,7 +1162,9 @@ function recordsHTML() {
     ${row("Biggest chain", r.bestChain ? `×${r.bestChain}` : "—")}
     ${row("Fewest moves to win", fewest || "—")}
     ${row("Daily medals", `🥇 ${md.gold} · 🥈 ${md.silver} · 🥉 ${md.bronze}`)}
-    ${row("Streak freezes", `🧊 ${getDailyFreezes()}`)}</div>`;
+    ${row("Streak freezes", `🧊 ${getDailyFreezes()}`)}
+    ${row("Survival best", r.survivalBest ? `${r.survivalBest} round${r.survivalBest === 1 ? "" : "s"}` : "—")}
+    ${row("Mastery", (m => `${m.name} · ${m.points} pts`)(masteryInfo()))}</div>`;
 }
 
 function openStatsModal() {
@@ -1464,6 +1476,122 @@ function showLevelIntro(level, levelIndex) {
   };
 }
 
+// Local testing only (http://localhost): end a match instantly to exercise the win/lose screens.
+if (location.hostname === "localhost") window.__ncrDebug = {
+  wipe(owner) {                                   // remove every orb of `owner`, then run the normal win check
+    for (const r of board) for (const c of r) if (c.owner === owner) { c.owner = -1; c.count = 0; }
+    firstMove = firstMove.map(() => true);
+    updateScores(); paintAll(); checkWin();
+  },
+};
+
+// ── GOALS (daily objectives + weekly challenge) ──────────────────────────────
+// goal("win") etc. at the moments goals.js lists; finished goals pay coins here.
+function goal(ev, value = 1) {
+  if (isReplaying || onboarding) return;
+  for (const g of reportGoal(ev, value)) {
+    addCoins(g.coins); updateCoinDisplay();
+    postInfoMsg(`🎯 ${g.text}  +${g.coins} 🪙`, "#ffd700", 3200);
+    track("goal_done", { goal: g.text, coins: g.coins });
+  }
+  updateGoalsButton();
+}
+function updateGoalsButton() {
+  const b = document.getElementById("goalsBtn");
+  if (!b) return;
+  const g = getGoals();
+  const d = g.daily.filter(x => x.done).length;
+  b.innerHTML = `🎯 Goals <span class="goals-tag">${d}/3 today · week ${g.weekly.have}/${g.weekly.need}</span>`;
+}
+function openGoalsModal() {
+  let m = document.getElementById("goalsModal");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "goalsModal"; m.className = "modal-overlay";
+    m.innerHTML = `<div class="modal-content"><h2 class="modal-title">🎯 Goals</h2><div id="goalsBody" class="modal-body"></div>
+      <div class="modal-actions"><button id="closeGoalsBtn" class="modal-btn primary" type="button">Close</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector("#closeGoalsBtn").onclick = () => { m.style.display = "none"; };
+  }
+  const g = getGoals(), ms = masteryInfo();
+  const row = (x, coins) => `<div class="goal-row${x.done ? " done" : ""}"><span class="goal-check">${x.done ? "✅" : "⬜"}</span>
+    <span class="goal-text">${x.text}</span><span class="goal-prog">${x.have}/${x.need}</span><span class="goal-coin">🪙 ${coins}</span></div>`;
+  document.getElementById("goalsBody").innerHTML = `
+    <div class="rec-title">TODAY (new goals every day)</div>
+    ${g.daily.map(x => row(x, 15)).join("")}
+    <div class="goal-note">${g.allDaily ? "All done. +20 🪙 bonus paid." : "Finish all 3 for a +20 🪙 bonus."}</div>
+    <div class="rec-title" style="margin-top:12px">THIS WEEK (${g.weekly.daysLeft} day${g.weekly.daysLeft > 1 ? "s" : ""} left)</div>
+    ${row(g.weekly, 100)}
+    <div class="rec-title" style="margin-top:12px">MASTERY</div>
+    <div class="goal-row"><span class="goal-text"><b>${ms.name}</b> · ${ms.points} points</span>
+      <span class="goal-prog">${ms.nextName ? `${ms.toNext} to ${ms.nextName}` : "Top rank"}</span></div>
+    <div class="ach-progress-bar"><div class="ach-progress-fill" style="width:${ms.pct}%"></div></div>
+    <div class="goal-note">Coins only buy cosmetics (orb skins). They never buy hints, skips or wins.</div>`;
+  track("goals_open", {});
+  m.style.display = "flex";
+}
+
+// ── SURVIVAL MODE ────────────────────────────────────────────────────────────
+// You against the AI, round after round on a 6×6 board, until you lose. Every
+// round the enemy starts with one more orb already on the board (max 6), and
+// from round 3 it is the Hard AI. Score = rounds cleared; best is kept.
+let survivalRound = 0;
+function startSurvival(round = 1) {
+  newMatchGen(); closeModal(); hideLevelComplete();
+  localStorage.removeItem(SAVE_KEY);
+  mode = "survival"; isDailyMode = false; customLayout = null;
+  survivalRound = round;
+  if (round === 1) track("survival_start", {});
+  document.getElementById("mainMenu").style.display = "none";
+  document.getElementById("gameView")?.classList.add("active");
+  document.getElementById("sagaSkipBtn")?.style.setProperty("display", "none");
+  if (timerContainer) timerContainer.style.display = "none";
+  rows = 6; cols = 6;
+  players = [{ name: "You", color: "#00ffcc" }, { name: "Enemy", color: "#ff4757" }];
+  playerTypes = [{ type: "human", difficulty: null }, { type: "ai", difficulty: round >= 3 ? "hard" : "easy" }];
+  applyCrowdRules();
+  scores = [0, 0]; firstMove = [false, false]; current = 0;
+  playing = true; resolving = false; movesMade = 0; playerMoves = 0;
+  history = []; lastMove = null; replayRecord = null;
+  levelTimer = trackTimer();
+  board = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ owner: -1, count: 0, isBlocked: false })));
+  // enemy head start: round-1 single orbs (max 6), spread out, never on your side's corner
+  const spots = [[5,5],[5,0],[0,5],[3,3],[5,2],[2,5]];
+  for (let i = 0; i < Math.min(round - 1, spots.length); i++) { const [x, y] = spots[i]; board[y][x] = { owner: 1, count: 1, isBlocked: false }; }
+  if (round > 1) firstMove[1] = true;
+  const sagaObj = document.getElementById("sagaObjective");
+  if (sagaObj) { sagaObj.textContent = `🛡 SURVIVAL · ROUND ${round}${round >= 3 ? " · HARD" : ""}`; sagaObj.classList.add("active"); }
+  setCellSize(cols, rows);
+  buildBoardDOM();
+  hintsRemaining = START_HINTS; updateHintCount();
+  updateStatus(); updateScores(); paintAll(); refitBoard();
+  processTurn();
+}
+function endSurvivalRound(won) {
+  playing = false;
+  const cleared = won ? survivalRound : survivalRound - 1;
+  if (won) {
+    grantXP(30);
+    goal("play"); goal("win"); goal("survival", cleared);
+    playSound("win"); haptic("win");
+    postInfoMsg(`🛡 Round ${survivalRound} cleared!`, "#00ffcc", 1500);
+    const gen = matchGen;
+    setTimeout(() => { if (gen === matchGen && mode === "survival") startSurvival(survivalRound + 1); }, 1700);
+    return;
+  }
+  goal("play");
+  const { best, isNew } = submitSurvival(cleared);       // the run is over: now it counts
+  track("survival_end", { rounds: cleared, best });
+  if (isNew && cleared > 0) { addCoins(10 + cleared * 5); updateCoinDisplay(); }
+  haptic("lose");
+  setupShareButton(false);
+  modalTitle.textContent = "Survival over";
+  modalBody.innerHTML = `You cleared <b>${cleared}</b> round${cleared === 1 ? "" : "s"}.<br>Best: ${best} round${best === 1 ? "" : "s"}`
+    + (isNew && cleared > 0 ? `<div class="cs-rec">🏅 New best! +${10 + cleared * 5} 🪙</div>` : "");
+  if (modalReplayBtn) modalReplayBtn.textContent = "Try Again";
+  gameModal.style.display = "flex";
+}
+
 // Modules that don't import analytics (boardeditor.js) report events this way.
 window.addEventListener("ncr:track", e => track(e.detail?.name, e.detail?.props || {}));
 
@@ -1591,6 +1719,7 @@ function handleModeChange() {
 }
 
 function resetGame() {
+  if (mode === "survival") { startSurvival(1); return; }
   newMatchGen();
   closeModal();
   // First quick match ever: a 30-second "make a huge chain" demo first.
@@ -1968,6 +2097,7 @@ function endPuzzle(won) {
     const r = savePuzzleStars(pz.id, stars);
     grantXP(40 + (stars === 3 ? 20 : 0));
     if (r.first) { addCoins(15); updateCoinDisplay(); }
+    goal("puzzle");
     title.textContent = "SOLVED!";
     starsEl.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
     body.textContent = puzzleRetries === 0 ? "First try. Flawless."
@@ -2276,7 +2406,7 @@ function gfxBurstCap() {
 // memory, back button) never loses a game. The menu offers "Resume".
 const SAVE_KEY = "neon_match_v1";
 function saveMatch() {
-  if (!playing || isReplaying || !board.length || mode === "online" || mode === "puzzle") return;
+  if (!playing || isReplaying || !board.length || mode === "online" || mode === "puzzle" || mode === "survival") return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 1, savedAt: Date.now(),
@@ -2538,6 +2668,15 @@ async function resolveReactions() {
   lastChainWaves = waveCount;               // makeMove uses this to judge the clip
   if (waveCount >= 1 && current === 0 && playerTypes[0]?.type !== "ai" && !isReplaying)
     unlockAchievement("first_spark", "First Spark", "Set off your very first chain");
+  if (current === 0 && playerTypes[0]?.type !== "ai" && waveCount >= 3) goal("chain", waveCount);
+  // Time Attack OVERDRIVE: your chains of ×3 or more put seconds back on the clock.
+  if (mode === "timeAttack" && playing && waveCount >= 3 && playerTypes[current]?.type !== "ai" && !isReplaying) {
+    const add = Math.min(10, waveCount);
+    timeLeft += add;
+    if (timeLeftSpan) timeLeftSpan.textContent = timeLeft;
+    postInfoMsg(`⚡ OVERDRIVE  +${add}s`, "#ffd700", 1600);
+    track("overdrive", { waves: waveCount, add });
+  }
   if (waveCount >= 3) showChainBadge(waveCount);
   if (totalBlast >= 13) {
     const br = (gpu ? gpu.app.view : boardEl).getBoundingClientRect();
@@ -2630,6 +2769,8 @@ function checkWin() {
 
   const alive = aliveIndices();
 
+  if (alive.length === 1 && mode === "survival") { endSurvivalRound(alive[0] === 0); return true; }
+
   if (alive.length === 1) {
     playing = false;
     stopTimer();
@@ -2641,6 +2782,8 @@ function checkWin() {
     // Record game end and get updated stats
     const stats = recordGameEnd(alive[0], aiDiff);
     const totalGames = stats.matches;
+    goal("play");
+    if (alive[0] === 0 && aiPlayer) goal("win");
 
     // Games played milestones (win or lose)
     if (totalGames >= 100) unlockAchievement("games_100", "Marathon Gamer", "Played 100 games");
@@ -3091,6 +3234,7 @@ function startTimer() {
         saveReplay(replayRecord);
         replayRecord = null;
       }
+      goal("play"); if (bestIdx === 0 && aiPlayer) goal("win");
       track("time_attack_timeout", { winner: bestIdx });
       showGameOver("Time's Up!", `${winnerName} wins with the most orbs!`, true, bestIdx === mySeat());
     }
@@ -3199,6 +3343,7 @@ function scoreThisWin(stars = 0) {
   const { beat, coins } = submitWin({ score, bestChain: matchBestChain, moves: playerMoves, grid: mode === "saga" ? null : `${cols}x${rows}` });
   if (coins) { addCoins(coins); updateCoinDisplay(); }
   track("chain_score", { score, grade: gradeFor(score), best_chain: matchBestChain, moves: playerMoves, mode, records: beat.join(",") });
+  goal("score", score);
   if (beat.length) track("record_new", { records: beat.join(","), coins });
   return scoreLineHTML(score, beat) + (coins ? `<div class="cs-rec">+${coins} 🪙 record reward</div>` : "");
 }
@@ -3271,6 +3416,7 @@ function showSagaWin() {
   if (hintsUsed === 0)
     unlockAchievement("no_hints", "Pure Skill", "Won a saga level without using any hints");
 
+  goal("stars", stars);
   // XP: base + star bonus
   grantXP(75 + (stars === 3 ? 50 : stars === 2 ? 25 : 0));
 
@@ -3302,6 +3448,7 @@ function showSagaWin() {
       + (dres.usedFreeze ? "<br>🧊 Streak freeze used: yesterday is covered" : "")
       + (dres.earnedFreeze ? "<br>🧊 You earned a streak freeze" : "");
     dailyShare = { stars, moves: playerMoves, streak, medal };
+    goal("daily");
     track("daily_complete", { stars, streak, moves: playerMoves, used_freeze: dres.usedFreeze });
     isDailyMode = false;
     updateDailyUI();

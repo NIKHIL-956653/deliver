@@ -43,7 +43,8 @@ game.js  (main orchestrator — controls all game flow)
 ├── ambient.js            — shared animated backgrounds for the newer themes (rain, bubbles, petals, stars, aurora, nebula, royal, circuit)
 ├── movemark.js           — AI last-move reticle, AI threat outlines, onboarding target, reduce-motion setting
 ├── review.js             — Play In-App Review, only after a win (Android app only)
-└── records.js            — Chain Score, grades (C to S+), personal records
+├── records.js            — Chain Score, grades (C to S+), personal records, survival best
+└── goals.js              — daily objectives, weekly challenge, mastery ranks
 ```
 
 **Core game rules:**
