@@ -7,7 +7,7 @@ import { makeAIMove, getProfessionalHint, rankMoves, chooseBySkill } from "./ai.
 import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRipple, spawnVoidImplosion, spawnMegaBlast, triggerShake, triggerFlash, triggerGlitch, triggerHeat, startCelebration, setBackgroundPulse,
          spawnArc, spawnElemental, spawnHearts } from "./fx.js";
 import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme,
-         isDailyCompleted, completeDailyChallenge, getDailyStreak,
+         isDailyCompleted, completeDailyChallenge, getDailyStreak, getDailyFreezes, getDailyMedals,
          saveLevelStars, getLevelStars, getAllLevelStars,
          savePuzzleStars, getAllPuzzleStars,
          addXP, getXPInfo, saveSkin, getSavedSkin,
@@ -24,6 +24,7 @@ import { shareResult } from "./sharecard.js";
 import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
 import { reviewAfterWin } from "./review.js";
+import { chainScore, gradeFor, submitWin, getRecords, scoreLineHTML } from "./records.js";
 import { markAiMove, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
 import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
          clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
@@ -85,7 +86,7 @@ let matchGen = 0;
 const aiWatchdogMs = () => Math.round(5000 + rows * cols * 70);
 let aiWatchdog = 0;
 let hintJob = null;          // 💡 search running in its own worker (see useHint)
-function newMatchGen() { matchGen++; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
+function newMatchGen() { matchGen++; matchBestChain = 0; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
 let replayCurrentId = null;  // id of the replay being watched (for Restart)
 let turnsSinceHint = 0;      // adaptive: how long since the player last asked for help
 let lastNudgeTurn = -99;     // adaptive: avoid nagging every turn
@@ -770,8 +771,11 @@ function updateDailyUI() {
   const streakEl = document.getElementById("streakDisplay");
   const btn = document.getElementById("dailyChallengeBtn");
   if (streakEl) {
-    streakEl.textContent = streak > 0 ? `🔥 ${streak} day streak!` : "";
-    streakEl.style.display = streak > 0 ? "" : "none";
+    const fz = getDailyFreezes(), md = getDailyMedals();
+    const medals = [md.gold && `🥇${md.gold}`, md.silver && `🥈${md.silver}`, md.bronze && `🥉${md.bronze}`].filter(Boolean).join(" ");
+    const bits = [streak > 0 && `🔥 ${streak} day streak!`, fz > 0 && `🧊 ${fz} freeze${fz > 1 ? "s" : ""}`, medals].filter(Boolean);
+    streakEl.textContent = bits.join("  ·  ");
+    streakEl.style.display = bits.length ? "" : "none";
   }
   if (btn) {
     btn.disabled = completed;
@@ -958,6 +962,7 @@ function getDailyCompletionCount() {
 function unlockAchievement(id, title, desc) {
   const wasNew = tryUnlockAchievement(id, title, desc);
   if (wasNew) {
+    track("achievement_unlock", { id });
     const ach = ALL_ACHIEVEMENTS.find(a => a.id === id);
     if (ach && ach.coins) {
       addCoins(ach.coins);
@@ -1095,6 +1100,8 @@ const ALL_ACHIEVEMENTS = [
   { id: "three_stars_5",   icon: "🌠", title: "Star Chaser",       desc: "Earn 3 stars on 5 saga levels",                coins: 50  },
   { id: "saga_all_stars",  icon: "💫", title: "Grand Perfectionist", desc: "Earn 3 stars on ALL saga levels",            coins: 200 },
   // ── COMBO CHAINS ───────────────────────────────────────────────────────
+  { id: "night_owl",  icon: "🦉", title: "Night Owl",            desc: "Win a match between midnight and 4 AM",        coins: 25, secret: true },
+  { id: "blitz",      icon: "🏁", title: "Blitz",                desc: "Beat the AI in 8 of your moves or fewer",      coins: 50, secret: true },
   { id: "first_spark", icon: "✨", title: "First Spark",          desc: "Set off your very first chain",                coins: 5   },
   { id: "combo_3",   icon: "🔗", title: "First Chain",            desc: "Trigger a 3+ wave chain reaction",              coins: 10  },
   { id: "combo_5",   icon: "💥", title: "Chain Reaction!",        desc: "Trigger a 5+ wave combo",                      coins: 25  },
@@ -1136,6 +1143,18 @@ const ALL_ACHIEVEMENTS = [
 ];
 
 // ── STATS MODAL ───────────────────────────────────────────────────────────────
+function recordsHTML() {
+  const r = getRecords(), md = getDailyMedals();
+  const fewest = Object.entries(r.fewest || {}).map(([g, n]) => `${g.replace("x", "×")}: ${n}`).join(" · ");
+  const row = (l, v) => `<div class="rec-row"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="rec-box"><div class="rec-title">PERSONAL RECORDS</div>
+    ${row("Best Chain Score", r.bestScore ? `${r.bestScore} (${r.bestGrade})` : "—")}
+    ${row("Biggest chain", r.bestChain ? `×${r.bestChain}` : "—")}
+    ${row("Fewest moves to win", fewest || "—")}
+    ${row("Daily medals", `🥇 ${md.gold} · 🥈 ${md.silver} · 🥉 ${md.bronze}`)}
+    ${row("Streak freezes", `🧊 ${getDailyFreezes()}`)}</div>`;
+}
+
 function openStatsModal() {
   const data = loadData();
   const xpInfo = getXPInfo();
@@ -1181,6 +1200,7 @@ function openStatsModal() {
         <div class="stat-label">Achievements</div>
       </div>
     </div>
+    ${recordsHTML()}
   `;
   document.getElementById("statsModal").style.display = "flex";
 }
@@ -1241,8 +1261,21 @@ function openAchievementModal() {
   const grid = document.getElementById("achievementGrid");
   grid.innerHTML = "";
 
+  // Gradual reveal: in each trophy family (win_5, win_10, … / combo_3, combo_5, …)
+  // only the NEXT locked one shows its name and goal; the ones after it stay "???".
+  // Secret trophies stay "???" until earned.
+  const family = id => id.replace(/_\d+$/, "");
+  const nextInFamily = new Set();
+  const seenFamily = new Set();
+  for (const a of ALL_ACHIEVEMENTS) {
+    if (unlocked.includes(a.id) || a.secret) continue;
+    const f = family(a.id);
+    if (!seenFamily.has(f)) { seenFamily.add(f); nextInFamily.add(a.id); }
+  }
+
   ALL_ACHIEVEMENTS.forEach(a => {
     const isUnlocked = unlocked.includes(a.id);
+    const revealed = isUnlocked || nextInFamily.has(a.id);
     const progress = getAchProgress(a.id);
     let progressHTML = '';
     if (progress) {
@@ -1258,9 +1291,9 @@ function openAchievementModal() {
     card.className = `ach-card ${isUnlocked ? "unlocked" : "locked"}`;
     card.innerHTML = `
       <div class="ach-icon">${isUnlocked ? a.icon : "🔒"}</div>
-      <div class="ach-title">${isUnlocked ? a.title : "???"}</div>
-      <div class="ach-desc">${isUnlocked ? a.desc : "Locked"}</div>
-      ${progressHTML}
+      <div class="ach-title">${revealed ? a.title : "???"}</div>
+      <div class="ach-desc">${revealed ? a.desc : a.secret ? "Secret trophy" : "Earn the one before it to reveal"}</div>
+      ${revealed ? progressHTML : ""}
       <div class="ach-coin-reward">🪙 ${a.coins}</div>
     `;
     grid.appendChild(card);
@@ -1430,6 +1463,9 @@ function showLevelIntro(level, levelIndex) {
     overlay.style.display = 'none';
   };
 }
+
+// Modules that don't import analytics (boardeditor.js) report events this way.
+window.addEventListener("ncr:track", e => track(e.detail?.name, e.detail?.props || {}));
 
 // ── FIRST-RUN ONBOARDING ─────────────────────────────────────────────────────
 // Instead of three text cards, a brand-new player's first tap sets off a big
@@ -1826,10 +1862,14 @@ async function makeMove(x, y) {
   if (gen !== matchGen) { await stopClip(0); return; }   // player left mid-chain: that match is gone
   await stopClip(lastChainWaves);
   if (gen !== matchGen) return;
+  if (!byAI && mover === mySeat() && lastChainWaves > matchBestChain) {
+    matchBestChain = lastChainWaves;
+    if (replayRecord && !isReplaying) replayRecord.best = { move: replayRecord.moves.length - 1, waves: lastChainWaves };
+  }
   if (hasClip() && !onboarding) offerChainClip();
 
   updateScores();
-  if (onboarding) { clearMoveMarks(); setTimeout(showOnboardingCard, 700); return; }
+  if (onboarding) { clearMoveMarks(); track("onboarding_chain", { waves: lastChainWaves }); setTimeout(showOnboardingCard, 700); return; }
   if (byAI && playing) markThreats(aiThreatBoxes(mover), showAiThinking());
 
   if (mode === "puzzle") {
@@ -1989,6 +2029,7 @@ function syncStreakReminder() {
 // How many waves the last chain ran for, so makeMove knows whether the footage
 // it just recorded is worth offering.
 let lastChainWaves = 0;
+let matchBestChain = 0;      // your biggest chain this match (Chain Score + replay highlight)
 
 /**
  * A chain big enough to film just finished. Slide up a bar offering the clip;
@@ -2638,6 +2679,10 @@ function checkWin() {
         else if (speedWins >= 3) unlockAchievement("speed_win_3", "Speed Freak", "Won 3 Time Attack matches");
       }
 
+      // Secret trophies
+      if (new Date().getHours() < 4) unlockAchievement("night_owl", "Night Owl", "Won a match between midnight and 4 AM");
+      if (playerMoves > 0 && playerMoves <= 8) unlockAchievement("blitz", "Blitz", "Beat the AI in 8 of your moves or fewer");
+
       // Board special achievements
       if (rows >= 9 && cols >= 9)
         unlockAchievement("big_board", "Big Brain", "Won a game on a 9×9 grid");
@@ -3147,6 +3192,17 @@ function showAchievementReveal(callback) {
   setTimeout(showNext, 400);
 }
 
+// Chain Score for a finished win: saves records, pays record coins, returns the HTML line.
+function scoreThisWin(stars = 0) {
+  const hardAI = playerTypes.some(pt => pt?.type === "ai" && pt.difficulty === "hard");
+  const score = chainScore({ bestChain: matchBestChain, moves: playerMoves, hardAI, stars });
+  const { beat, coins } = submitWin({ score, bestChain: matchBestChain, moves: playerMoves, grid: mode === "saga" ? null : `${cols}x${rows}` });
+  if (coins) { addCoins(coins); updateCoinDisplay(); }
+  track("chain_score", { score, grade: gradeFor(score), best_chain: matchBestChain, moves: playerMoves, mode, records: beat.join(",") });
+  if (beat.length) track("record_new", { records: beat.join(","), coins });
+  return scoreLineHTML(score, beat) + (coins ? `<div class="cs-rec">+${coins} 🪙 record reward</div>` : "");
+}
+
 function showGameOver(t, m, w, playerWon = false) {
   if (modalReplayBtn) modalReplayBtn.style.display = mode === "online" ? "none" : "";
   setupShareButton(playerWon);
@@ -3157,6 +3213,7 @@ function showGameOver(t, m, w, playerWon = false) {
   startCelebration();
   const hasAI = playerTypes && playerTypes.some(pt => pt && pt.type === "ai");
   if (hasAI && playerWon) {
+    m += scoreThisWin(0);
     reviewAfterWin(3500);
     showAchievementReveal(() => {
       modalTitle.textContent = t;
@@ -3219,11 +3276,13 @@ function showSagaWin() {
 
   const xpGain = 75 + (stars === 3 ? 50 : stars === 2 ? 25 : 0);
   let dailyLine = "";
+  let dailyShare = null;
   const o_daily = isDailyMode;
 
   // Daily challenge completion
   if (isDailyMode) {
-    const streak = completeDailyChallenge();
+    const dres = completeDailyChallenge(stars);
+    const streak = dres.streak;
     grantXP(100);
     syncStreakReminder();          // streak just moved — re-arm tonight's reminder
     const totalDailies = getDailyCompletionCount();
@@ -3238,7 +3297,12 @@ function showSagaWin() {
       unlockAchievement("streak_14", "Fortnight", "14-day daily challenge streak");
     if (streak >= 30)
       unlockAchievement("streak_30", "Monthly Master", "30-day daily challenge streak");
-    dailyLine = `🔥 ${streak} day streak! +100 XP`;
+    const medal = stars === 3 ? "🥇 Gold" : stars === 2 ? "🥈 Silver" : "🥉 Bronze";
+    dailyLine = `${medal} medal · 🔥 ${streak} day streak! +100 XP`
+      + (dres.usedFreeze ? "<br>🧊 Streak freeze used: yesterday is covered" : "")
+      + (dres.earnedFreeze ? "<br>🧊 You earned a streak freeze" : "");
+    dailyShare = { stars, moves: playerMoves, streak, medal };
+    track("daily_complete", { stars, streak, moves: playerMoves, used_freeze: dres.usedFreeze });
     isDailyMode = false;
     updateDailyUI();
   }
@@ -3249,9 +3313,23 @@ function showSagaWin() {
     levelNum: sagaCurrentLevel + 1,
     name: level.name,
     stars, par, moves: playerMoves, improved: newBest > prevBest && prevBest > 0,
-    xpGain, dailyLine,
+    xpGain, dailyLine, dailyShare,
+    scoreHTML: scoreThisWin(stars),
     hasNext: sagaCurrentLevel < SAGA_LEVELS.length - 1,
   });
+}
+
+// Daily result as text, Wordle-style: no spoilers, easy to paste anywhere.
+async function shareDailyResult(d) {
+  if (!d) return;
+  const day = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const text = `Neon Chain Reaction · Daily ${day}\n${d.medal} ${"⭐".repeat(d.stars)} · ${d.moves} moves · 🔥 ${d.streak}-day streak`;
+  track("daily_share", { stars: d.stars, streak: d.streak });
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
+    postInfoMsg("Result copied. Paste it anywhere.", "#00ffcc", 2200);
+  } catch { /* share sheet closed */ }
 }
 
 // ── LEVEL COMPLETE SEQUENCE ───────────────────────────────────────────────────
@@ -3265,8 +3343,21 @@ function showLevelComplete(o) {
   $$("lcName").textContent = o.name;
   $$("lcMoves").textContent = `${o.moves} moves · par ${o.par}${o.improved ? " · 🆕 new best" : ""}`;
   $$("lcXP").textContent = "+0 XP";
-  $$("lcDaily").textContent = o.dailyLine || "";
+  $$("lcDaily").innerHTML = o.dailyLine || "";
   $$("lcDaily").style.display = o.dailyLine ? "" : "none";
+  if ($$("lcScore")) $$("lcScore").innerHTML = o.scoreHTML || "";
+  const shareBtn = $$("lcShare");
+  if (shareBtn) {
+    shareBtn.style.display = o.dailyShare ? "" : "none";
+    shareBtn.onclick = e => { e.stopPropagation(); shareDailyResult(o.dailyShare); };
+  }
+  // 3-star cleanup nudge: finished with fewer than 3 stars → say exactly what 3★ needs.
+  const nudge = $$("lcNudge");
+  if (nudge) {
+    const show = o.stars < 3 && !o.dailyShare;
+    nudge.style.display = show ? "" : "none";
+    if (show) { nudge.textContent = `⭐ 3 stars needs ${o.par} moves or fewer. You used ${o.moves}. Tap Retry to clean it up.`; track("three_star_nudge", { level: o.levelNum, stars: o.stars }); }
+  }
   $$("lcNext").style.display = o.hasNext ? "" : "none";
   const starEls = [...ov.querySelectorAll(".lc-star")];
   starEls.forEach(s => s.classList.remove("on", "in"));
@@ -3390,6 +3481,16 @@ function showLevelSelect() {
     grid.appendChild(btn);
   });
 
+  // 3-star cleanup: one tap to the first finished level that still has 1 or 2 stars.
+  let nudge = document.getElementById("lsNudge");
+  if (!nudge) { nudge = document.createElement("div"); nudge.id = "lsNudge"; nudge.className = "ls-nudge"; grid.parentElement.insertBefore(nudge, grid); }
+  const todo = SAGA_LEVELS.map((l, i) => [i, allStars[l.id] || 0]).filter(([i, st]) => st > 0 && st < 3 && !(BUILD.lockLevels && i > saved));
+  nudge.style.display = todo.length ? "flex" : "none";
+  if (todo.length) {
+    nudge.innerHTML = `<span>⭐ ${todo.length} level${todo.length > 1 ? "s" : ""} not at 3 stars yet</span><button type="button" class="modal-btn secondary">Clean up: Level ${todo[0][0] + 1} ▶</button>`;
+    nudge.querySelector("button").onclick = () => { track("three_star_cleanup", { level: todo[0][0] + 1, left: todo.length }); pickSagaLevel(todo[0][0]); };
+  }
+
   modal.style.display = "flex";
 }
 
@@ -3512,9 +3613,20 @@ function replayStep() {
   clearTimeout(replayTimer);
   replayTimer = setTimeout(() => {
     if (!isReplaying || replayPaused) return;
+    const isHighlight = replayHighlight !== null && replayIndex === replayHighlight;
+    if (isHighlight) {                              // the big one: slow motion, then pause on the result
+      slowMoBoost = 0.35; syncBlastTime();
+      postInfoMsg(`🌟 Biggest chain ×${replayHighlightWaves}`, "#ffd700", 2600);
+    }
     const { x, y } = replayMoves[replayIndex++];
     updateReplayUI();
-    makeMove(x, y);
+    const done = makeMove(x, y);
+    if (isHighlight) done.then(() => {
+      slowMoBoost = 1; syncBlastTime();
+      replayHighlight = null; replaySpeedMs = 800;
+      replayPaused = true; clearTimeout(replayTimer);
+      updateReplayUI();
+    });
   }, replaySpeedMs);
 }
 
@@ -3525,7 +3637,9 @@ function updateReplayUI() {
   if (playBtn) playBtn.textContent = replayPaused ? "▶" : "⏸";
 }
 
-function startReplayPlayback(replayData) {
+// highlight = jump (fast-forward) to the move with the biggest chain and show it in slow motion.
+let replayHighlight = null, replayHighlightWaves = 0;
+function startReplayPlayback(replayData, highlight = false) {
   newMatchGen();
   isReplaying = true;
   replayMoves = replayData.moves;
@@ -3533,6 +3647,13 @@ function startReplayPlayback(replayData) {
   replayIndex = 0;
   replayPaused = false;
   replaySpeedMs = 800;
+  replayHighlight = null; slowMoBoost = 1;
+  if (highlight && replayData.best && replayData.best.move >= 0) {
+    replayHighlight = replayData.best.move; replayHighlightWaves = replayData.best.waves;
+    replaySpeedMs = 60; slowMoBoost = 4;           // fast-forward up to the highlight
+  }
+  syncBlastTime();
+  track("replay_watch", { highlight: replayHighlight !== null, moves: replayData.moves.length });
 
   // Override players + grid from replay data
   players = replayData.players.map(p => ({ name: p.name, color: p.color }));
@@ -3573,6 +3694,7 @@ function startReplayPlayback(replayData) {
 
 function stopReplay() {
   clearTimeout(replayTimer);
+  replayHighlight = null; slowMoBoost = 1; syncBlastTime();
   isReplaying = false;
   replayPaused = false;
   replayMoves = [];
@@ -3604,12 +3726,17 @@ function openReplaysModal() {
           <span class="replay-date">${dateStr}</span>
         </div>
         <div class="replay-actions">
+          ${r.best && r.best.waves >= 3 ? `<button class="replay-best-btn modal-btn secondary">🌟 ×${r.best.waves}</button>` : ""}
           <button class="replay-play-btn modal-btn primary">▶ Play</button>
           <button class="replay-del-btn modal-btn secondary">🗑</button>
         </div>`;
       row.querySelector(".replay-play-btn").addEventListener("click", () => {
         modal.style.display = "none";
         startReplayPlayback(r);
+      });
+      row.querySelector(".replay-best-btn")?.addEventListener("click", () => {
+        modal.style.display = "none";
+        startReplayPlayback(r, true);
       });
       row.querySelector(".replay-del-btn").addEventListener("click", () => {
         deleteReplay(r.id);

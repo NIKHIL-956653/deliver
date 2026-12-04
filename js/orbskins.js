@@ -32,6 +32,10 @@ export const ORB_SKIN_DEFS = [
   { id: "skin-marble",   label: "Glass Marble", preview: "🔮", coinPrice: 300, mode: "orb" },
   { id: "skin-cutgem",   label: "Cut Gem",      preview: "💎", coinPrice: 400, mode: "orb" },
   { id: "skin-planet2",  label: "Planet",       preview: "🪐", coinPrice: 500, mode: "orb" },
+  { id: "skin-ring",     label: "Neon Ring",    preview: "⭕", coinPrice: 300, mode: "orb" },
+  { id: "skin-pearl",    label: "Pearl",        preview: "🦪", coinPrice: 400, mode: "orb" },
+  { id: "skin-eclipse",  label: "Eclipse",      preview: "🌘", coinPrice: 600, mode: "orb" },
+  { id: "skin-atom2",    label: "Atom",         preview: "⚛️", coinPrice: 700, mode: "orb" },
 ];
 
 export function orbSkinMode(id) {
@@ -335,6 +339,48 @@ function skinPlanet2(px) {
   return { base: b, detail: d };
 }
 
+function skinRing(px) {
+  const [b, g] = cv(px);
+  g.strokeStyle = "#fff"; g.lineWidth = px * .16; circ(g, px, px * .36); g.stroke();
+  g.globalAlpha = .35; g.lineWidth = px * .3; circ(g, px, px * .36); g.stroke(); g.globalAlpha = 1;
+  const [d, h] = cv(px);
+  h.strokeStyle = "rgba(255,255,255,.8)"; h.lineWidth = px * .035; circ(h, px, px * .36); h.stroke();
+  return { base: b, detail: d };
+}
+function skinPearl(px) {
+  const [b, g] = cv(px);
+  const gr = g.createRadialGradient(px * .42, px * .38, px * .05, px * .5, px * .5, px * .5);
+  gr.addColorStop(0, "#fff"); gr.addColorStop(.6, "#e6e6e6"); gr.addColorStop(1, "#9a9a9a");
+  g.fillStyle = gr; circ(g, px); g.fill();
+  const [d, h] = cv(px);
+  const cg = h.createLinearGradient(0, px, px, 0);
+  ["#ff8ad8", "#8af0ff", "#fff48a", "#ff8ad8"].forEach((c, i) => cg.addColorStop(i / 3, c));
+  h.globalAlpha = .4; h.strokeStyle = cg; h.lineWidth = px * .08; circ(h, px, px / 2 - 5); h.stroke(); h.globalAlpha = 1;
+  shineA(h, px, .75);
+  return { base: b, detail: d };
+}
+function skinEclipse(px) {
+  const [b, g] = cv(px);
+  const gr = g.createRadialGradient(px / 2, px / 2, px * .3, px / 2, px / 2, px * .5);
+  gr.addColorStop(0, "#fff"); gr.addColorStop(.55, "#fff"); gr.addColorStop(.8, "rgba(255,255,255,.5)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; circ(g, px); g.fill();
+  const [d, h] = cv(px);
+  h.fillStyle = "#07080b"; circ(h, px, px * .33); h.fill();
+  h.strokeStyle = "rgba(255,255,255,.35)"; h.lineWidth = Math.max(1.5, px / 64); circ(h, px, px * .33); h.stroke();
+  return { base: b, detail: d };
+}
+function skinAtom2(px) {
+  const [b, g] = cv(px); ball(g, px);
+  const [d, h] = cv(px);
+  h.strokeStyle = "rgba(255,255,255,.8)"; h.lineWidth = px * .03;
+  h.save(); h.translate(px / 2, px / 2); h.rotate(.6);
+  h.beginPath(); h.ellipse(0, 0, px * .44, px * .17, 0, 0, Math.PI * 2); h.stroke();
+  h.fillStyle = "#fff"; h.beginPath(); h.arc(px * .44, 0, px * .06, 0, Math.PI * 2); h.fill();
+  h.restore();
+  shineA(h, px, .6);
+  return { base: b, detail: d };
+}
+
 /* ── entry point ──────────────────────────────────────────────────────────── */
 
 /**
@@ -350,6 +396,10 @@ export function makeSkinArt(id, px) {
     case "skin-marble":   return { mode: "orb", ...skinMarble(px) };
     case "skin-cutgem":   return { mode: "orb", ...skinCutGem(px) };
     case "skin-planet2":  return { mode: "orb", ...skinPlanet2(px) };
+    case "skin-ring":     return { mode: "orb", ...skinRing(px) };
+    case "skin-pearl":    return { mode: "orb", ...skinPearl(px) };
+    case "skin-eclipse":  return { mode: "orb", ...skinEclipse(px) };
+    case "skin-atom2":    return { mode: "orb", ...skinAtom2(px) };
     case "skin-coin":     return { mode: "orb", ...skinCoin(px) };
     case "skin-planet":   return { mode: "orb", ...skinPlanet(px) };
     case "skin-eye":      return { mode: "orb", ...skinEye(px) };

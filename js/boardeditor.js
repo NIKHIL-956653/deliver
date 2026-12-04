@@ -81,6 +81,32 @@ export function seats(layout) {
   return Math.max(2, Math.min(8, Math.floor(v.playable / 9)));
 }
 
+// ── share codes ───────────────────────────────────────────────────────────────
+// "NCB1.<cols>.<rows>.<data>" — 2 bits per cell (0 hole, 1 playable, 2 blocked),
+// packed to bytes, base64url. A 8×10 board is a ~35-character code that fits in
+// any chat. Decoding checks size limits and runs the same validate() as the editor.
+export function encodeBoard(l) {
+  const n = l.cols * l.rows, bytes = new Uint8Array(Math.ceil(n / 4));
+  for (let i = 0; i < n; i++) bytes[i >> 2] |= ((l.cells[i] | 0) & 3) << ((i & 3) * 2);
+  let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
+  return `NCB1.${l.cols}.${l.rows}.${btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+export function decodeBoard(code) {
+  const m = /^NCB1\.(\d{1,2})\.(\d{1,2})\.([A-Za-z0-9_-]+)$/.exec(String(code || "").trim());
+  if (!m) return { ok: false, error: "That doesn't look like a board code." };
+  const cols = +m[1], rows = +m[2];
+  if (cols < 4 || rows < 4 || cols > MAX_COLS || rows > MAX_ROWS) return { ok: false, error: "Board size in the code is out of range." };
+  let bin;
+  try { bin = atob(m[3].replace(/-/g, "+").replace(/_/g, "/")); } catch { return { ok: false, error: "The code is damaged." }; }
+  const n = cols * rows;
+  if (bin.length !== Math.ceil(n / 4)) return { ok: false, error: "The code is incomplete." };
+  let cells = "";
+  for (let i = 0; i < n; i++) { const v = (bin.charCodeAt(i >> 2) >> ((i & 3) * 2)) & 3; if (v > 2) return { ok: false, error: "The code is damaged." }; cells += v; }
+  const layout = { id: "cb_" + Date.now().toString(36), name: "Shared board", cols, rows, cells };
+  const v = validate(layout);
+  return v.ok ? { ok: true, layout } : { ok: false, error: v.error };
+}
+
 // ── editor UI ─────────────────────────────────────────────────────────────────
 let onPlayCb = null;
 let cur = null;              // { id, name, cols, rows, grid: Uint8Array }
@@ -117,6 +143,7 @@ export function initBoardEditor({ onPlay }) {
   });
   document.getElementById("beNewBtn")?.addEventListener("click", () => openEditor(null));
   document.getElementById("beSaveBtn")?.addEventListener("click", doSave);
+  document.getElementById("beImportBtn")?.addEventListener("click", doImport);
   document.getElementById("bePlayBtn")?.addEventListener("click", doPlay);
   document.getElementById("beClearBtn")?.addEventListener("click", () => { cur.grid.fill(HOLE); renderGrid(); });
   document.getElementById("beFillBtn")?.addEventListener("click", () => { cur.grid.fill(PLAY); renderGrid(); });
@@ -143,6 +170,22 @@ export function initBoardEditor({ onPlay }) {
   el.grid.addEventListener("pointerup", stop);
   el.grid.addEventListener("pointercancel", stop);
   el.grid.addEventListener("pointerleave", stop);
+}
+
+function importMsg(text, ok) {
+  const m = document.getElementById("beImportMsg");
+  if (m) { m.textContent = text; m.style.color = ok ? "#2ed573" : "#ffa502"; }
+}
+function doImport() {
+  const inp = document.getElementById("beCodeInput");
+  const r = decodeBoard(inp?.value);
+  if (!r.ok) { importMsg(r.error, false); return; }
+  const s = saveBoard(r.layout);
+  if (!s.ok) { importMsg(s.error, false); return; }
+  window.dispatchEvent(new CustomEvent("ncr:track", { detail: { name: "board_code_import", props: { cols: r.layout.cols, rows: r.layout.rows } } }));
+  inp.value = "";
+  openList();
+  importMsg("Board added. Tap ▶ to play it.", true);
 }
 
 function cellIndexFrom(e) {
@@ -200,6 +243,7 @@ function openList() {
   el.editWrap.style.display = "none";
   const boards = getBoards();
   el.list.innerHTML = "";
+  importMsg("", true);
   if (!boards.length) {
     el.list.innerHTML = '<p class="be-empty">No boards yet — tap “+ New board” and paint one.</p>';
   }
@@ -220,7 +264,17 @@ function openList() {
     const del = document.createElement("button");
     del.className = "modal-btn secondary"; del.textContent = "🗑";
     del.onclick = () => { deleteBoard(l.id); openList(); };
-    acts.append(play, edit, del);
+    const share = document.createElement("button");
+    share.className = "modal-btn secondary"; share.textContent = "🔗"; share.title = "Copy share code"; share.disabled = !v.ok;
+    share.onclick = async () => {
+      const code = encodeBoard(l);
+      window.dispatchEvent(new CustomEvent("ncr:track", { detail: { name: "board_code_copy", props: { cols: l.cols, rows: l.rows } } }));
+      try {
+        if (navigator.share) await navigator.share({ text: `My Neon Chain Reaction board "${l.name}". Custom Board → paste this code:\n${code}` });
+        else { await navigator.clipboard.writeText(code); importMsg("Code copied. Send it to a friend.", true); }
+      } catch { importMsg(code, true); }      // no share sheet / clipboard: show it so it can be copied by hand
+    };
+    acts.append(play, edit, share, del);
     row.appendChild(acts);
     el.list.appendChild(row);
   });
