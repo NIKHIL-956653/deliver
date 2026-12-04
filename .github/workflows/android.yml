@@ -89,6 +89,16 @@ jobs:
           unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'target: "tester", lockLevels: false'
           echo "play = levels lock in order; TESTER = every level open"
 
+      - name: Check the Play files are signed with the upload key
+        if: env.HAS_KEY == 'true'
+        run: |
+          set -o pipefail
+          AS=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          echo "using $AS"
+          echo "== Play APK =="   && "$AS" verify --verbose --print-certs out/chain-reaction-play-*.apk
+          echo "== TESTER APK ==" && "$AS" verify --verbose --print-certs out/chain-reaction-TESTER-*.apk
+          echo "== Play AAB =="   && keytool -printcert -jarfile out/chain-reaction-play-*.aab
+
       - uses: actions/upload-artifact@v5
         if: env.HAS_KEY == 'true'
         with:
