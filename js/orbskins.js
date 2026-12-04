@@ -27,6 +27,11 @@
 // 2026-12-05 (Nikhil): Fire, Ice and Electric removed; saved picks fall back to Classic.
 export const ORB_SKIN_DEFS = [
   { id: "default",       label: "Classic",  preview: "🔵", coinPrice: 0,   mode: "orb" },
+  // 2026-12 set (Nikhil to confirm; concepts page: Plasma Core, Glass Marble, Cut Gem, Planet)
+  { id: "skin-plasma",   label: "Plasma Core",  preview: "🔆", coinPrice: 200, mode: "orb" },
+  { id: "skin-marble",   label: "Glass Marble", preview: "🔮", coinPrice: 300, mode: "orb" },
+  { id: "skin-cutgem",   label: "Cut Gem",      preview: "💎", coinPrice: 400, mode: "orb" },
+  { id: "skin-planet2",  label: "Planet",       preview: "🪐", coinPrice: 500, mode: "orb" },
 ];
 
 export function orbSkinMode(id) {
@@ -274,6 +279,62 @@ function faceAtom(px, n) {
   return { base: b, detail: d };
 }
 
+/* ── 2026-12 skins (ported from the skins concept page) ───────────────────── */
+const circ = (g, px, r = px / 2 - 2) => { g.beginPath(); g.arc(px / 2, px / 2, r, 0, Math.PI * 2); };
+function shineA(g, px, a) { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.ellipse(px * .37, px * .3, px * .13, px * .08, -.5, 0, Math.PI * 2); g.fill(); }
+
+function skinPlasma(px) {
+  const [b, bg] = cv(px); ball(bg, px);
+  const [d, dg] = cv(px);
+  const gr = dg.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px * .3);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.5, "rgba(255,255,255,.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  dg.fillStyle = gr; circ(dg, px, px * .3); dg.fill();
+  shineA(dg, px, .7);
+  return { base: b, detail: d };
+}
+function skinMarble(px) {
+  const [b, g] = cv(px);
+  g.fillStyle = "rgba(255,255,255,.45)"; circ(g, px); g.fill();
+  g.strokeStyle = "#fff"; g.lineCap = "round"; g.lineWidth = px * .11;
+  g.beginPath(); g.moveTo(px * .28, px * .62); g.bezierCurveTo(px * .4, px * .25, px * .6, px * .8, px * .74, px * .36); g.stroke();
+  g.lineWidth = px * .05; g.globalAlpha = .7;
+  g.beginPath(); g.moveTo(px * .3, px * .4); g.bezierCurveTo(px * .45, px * .6, px * .6, px * .2, px * .72, px * .58); g.stroke();
+  g.globalAlpha = 1;
+  const [d, h] = cv(px);
+  h.strokeStyle = "rgba(255,255,255,.55)"; h.lineWidth = px * .035; circ(h, px, px / 2 - 3); h.stroke();
+  shineA(h, px, .9);
+  return { base: b, detail: d };
+}
+function skinCutGem(px) {
+  const [b, g] = cv(px);
+  const pts = [];
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; pts.push([px / 2 + Math.cos(a) * px * .47, px / 2 + Math.sin(a) * px * .47]); }
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % 8];
+    g.beginPath(); g.moveTo(px / 2, px / 2); g.lineTo(...p); g.lineTo(...q); g.closePath();
+    g.fillStyle = `hsl(0 0% ${55 + ((i * 37) % 45)}%)`; g.fill();
+  });
+  const [d, h] = cv(px);
+  h.strokeStyle = "rgba(255,255,255,.6)"; h.lineWidth = Math.max(1.5, px / 64);
+  h.beginPath(); pts.forEach(p => { h.moveTo(px / 2, px / 2); h.lineTo(...p); }); h.stroke();
+  h.beginPath(); pts.forEach((p, i) => i ? h.lineTo(...p) : h.moveTo(...p)); h.closePath(); h.stroke();
+  h.fillStyle = "rgba(255,255,255,.9)";
+  h.beginPath(); h.moveTo(px * .3, px * .25); h.lineTo(px * .42, px * .2); h.lineTo(px * .36, px * .34); h.fill();
+  return { base: b, detail: d };
+}
+function skinPlanet2(px) {
+  const [b, g] = cv(px); ball(g, px);
+  g.save(); circ(g, px); g.clip();
+  g.fillStyle = "rgba(60,60,60,.35)";
+  for (const y of [.36, .52, .66]) g.fillRect(0, px * y, px, px * .06);
+  g.restore();
+  const [d, h] = cv(px);
+  h.strokeStyle = "rgba(255,255,255,.85)"; h.lineWidth = px * .04;
+  h.beginPath(); h.ellipse(px / 2, px / 2, px * .49, px * .13, -.35, 0, Math.PI * 2); h.stroke();
+  shineA(h, px, .6);
+  return { base: b, detail: d };
+}
+
 /* ── entry point ──────────────────────────────────────────────────────────── */
 
 /**
@@ -285,6 +346,10 @@ function faceAtom(px, n) {
 export function makeSkinArt(id, px) {
   px = Math.max(48, Math.round(px));
   switch (id) {
+    case "skin-plasma":   return { mode: "orb", ...skinPlasma(px) };
+    case "skin-marble":   return { mode: "orb", ...skinMarble(px) };
+    case "skin-cutgem":   return { mode: "orb", ...skinCutGem(px) };
+    case "skin-planet2":  return { mode: "orb", ...skinPlanet2(px) };
     case "skin-coin":     return { mode: "orb", ...skinCoin(px) };
     case "skin-planet":   return { mode: "orb", ...skinPlanet(px) };
     case "skin-eye":      return { mode: "orb", ...skinEye(px) };

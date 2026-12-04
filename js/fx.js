@@ -196,6 +196,7 @@ export function spawnParticles(x, y, color) {
 }
 
 export function triggerShake() {
+    if (document.body.classList.contains('reduce-motion')) return;
     const board = document.getElementById('gpuBoard') || document.querySelector('.board');
     if (!board) return;
     board.classList.remove('shake-active');
@@ -230,6 +231,7 @@ export function triggerHeat() {
 }
 
 export function triggerFlash(color = "white") {
+    if (document.body.classList.contains("reduce-motion")) return;
     flashOverlay.style.backgroundColor = color;
     flashOverlay.style.opacity = "0.4";
     setTimeout(() => flashOverlay.style.opacity = "0", 100);

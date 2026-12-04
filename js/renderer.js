@@ -707,7 +707,7 @@ export class GPUBoard {
     for (const c of this.cells) if (c) c.root.alpha = 1;
   }
 
-  setPulseOwner(owner) { this.pulseOwner = (window.__gfxTier === "high") ? owner : -1; }
+  setPulseOwner(owner) { this.pulseOwner = (window.__gfxTier === "high" && !document.body.classList.contains("reduce-motion")) ? owner : -1; }
 
   cellCenter(x, y) {
     const rect = this.app.view.getBoundingClientRect();

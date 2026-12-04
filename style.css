@@ -2401,3 +2401,105 @@ body.theme-electric #ambientCanvas { background: radial-gradient(circle at cente
 .game-header .btn.small { min-height: 44px; }
 #sagaSkipBtn { min-height: 40px; padding: 8px 14px !important; }
 .chip { min-height: 40px; }
+
+/* ── AI move markers (js/movemark.js) — shape + outline, not colour alone ── */
+#moveMarks { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
+.mm-reticle, .mm-threat { position: fixed; box-sizing: border-box; transition: opacity .4s ease; }
+.mm-out { opacity: 0; }
+.mm-ring { position: absolute; inset: 14%; border-radius: 50%; border: 3px solid #fff;
+  box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 0 14px rgba(255,255,255,.7); }
+.mm-reticle b { position: absolute; width: 26%; height: 26%; border: 0 solid #fff;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.mm-reticle .tl { top: 0; left: 0; border-top-width: 3px; border-left-width: 3px; }
+.mm-reticle .tr { top: 0; right: 0; border-top-width: 3px; border-right-width: 3px; }
+.mm-reticle .bl { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; }
+.mm-reticle .br { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; }
+.mm-reticle { animation: mmPulse .65s ease-in-out 4 alternate; }
+@keyframes mmPulse { from { transform: scale(1.12); } to { transform: scale(.92); } }
+.mm-threat { border: 2px dashed #fff; border-radius: 6px; outline: 2px solid rgba(0,0,0,.55); outline-offset: -4px;
+  animation: mmBlink .45s steps(2, jump-none) 3; }
+.mm-threat span { position: absolute; top: -9px; right: -9px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; color: #000; font: 800 13px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px #000; }
+@keyframes mmBlink { from { opacity: 1; } to { opacity: .35; } }
+body.reduce-motion .mm-reticle, body.reduce-motion .mm-threat { animation: none; }
+body.reduce-motion .cell.last-move { animation: none !important; transform: none !important; }
+body.reduce-motion .shake-active { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .mm-reticle, .mm-threat { animation: none; } }
+.mm-target { animation: mmPulse .6s ease-in-out infinite alternate; }
+.mm-target .mm-ring { border-color: #ffd700; }
+body.reduce-motion .mm-target { animation: none; }
+#onboardCard .tut-nav { display: flex; justify-content: center; margin-top: 14px; }
+
+/* ── AURORA (2026-12) ── */
+body.theme-aurora {
+    --primary:      #5cffb4;
+    --glow:         #5cffb4;
+    --board-bg:     rgba(4,14,22,0.88);
+    --cell-bg:      rgba(10,30,40,0.78);
+    --border-color: #5cffb455;
+    background: #020509 !important;
+}
+body.theme-aurora, body.theme-aurora .screen, body.theme-aurora #mainMenu, body.theme-aurora #gameView { background: transparent !important; }
+body.theme-aurora #ambientCanvas { background: linear-gradient(180deg, #06131f 0%, #020509 100%); }
+body.theme-aurora .board { background: rgba(4,14,22,0.88) !important; border: 1px solid #5cffb455 !important; box-shadow: 0 0 50px #5cffb422 !important; border-radius: 18px !important; }
+body.theme-aurora .cell:not(.blocked) { background: rgba(10,30,40,0.78) !important; border: 1px solid #5cffb455; border-radius: 12px !important; }
+body.theme-aurora .cell.owned { border-color: #5cffb4 !important; box-shadow: 0 0 14px #5cffb444 inset; }
+body.theme-aurora .cell.blocked { background: rgba(0,0,0,0.9) !important; border-color: #b07cff44 !important; }
+/* ── NEBULA (2026-12) ── */
+body.theme-nebula {
+    --primary:      #ff7ad9;
+    --glow:         #ff7ad9;
+    --board-bg:     rgba(12,6,24,0.86);
+    --cell-bg:      rgba(30,14,48,0.75);
+    --border-color: #ff7ad955;
+    background: #04020a !important;
+}
+body.theme-nebula, body.theme-nebula .screen, body.theme-nebula #mainMenu, body.theme-nebula #gameView { background: transparent !important; }
+body.theme-nebula #ambientCanvas { background: linear-gradient(180deg, #140821 0%, #04020a 100%); }
+body.theme-nebula .board { background: rgba(12,6,24,0.86) !important; border: 1px solid #ff7ad955 !important; box-shadow: 0 0 50px #ff7ad922 !important; border-radius: 18px !important; }
+body.theme-nebula .cell:not(.blocked) { background: rgba(30,14,48,0.75) !important; border: 1px solid #ff7ad955; border-radius: 12px !important; }
+body.theme-nebula .cell.owned { border-color: #ff7ad9 !important; box-shadow: 0 0 14px #ff7ad944 inset; }
+body.theme-nebula .cell.blocked { background: rgba(0,0,0,0.9) !important; border-color: #56c8ff44 !important; }
+/* ── ROYAL GOLD (2026-12) ── */
+body.theme-royal {
+    --primary:      #e6c35c;
+    --glow:         #e6c35c;
+    --board-bg:     rgba(12,10,6,0.9);
+    --cell-bg:      rgba(26,22,14,0.85);
+    --border-color: #e6c35c66;
+    background: #050403 !important;
+}
+body.theme-royal, body.theme-royal .screen, body.theme-royal #mainMenu, body.theme-royal #gameView { background: transparent !important; }
+body.theme-royal #ambientCanvas { background: linear-gradient(180deg, #121008 0%, #050403 100%); }
+body.theme-royal .board { background: rgba(12,10,6,0.9) !important; border: 1px solid #e6c35c66 !important; box-shadow: 0 0 50px #e6c35c22 !important; border-radius: 18px !important; }
+body.theme-royal .cell:not(.blocked) { background: rgba(26,22,14,0.85) !important; border: 1px solid #e6c35c66; border-radius: 12px !important; }
+body.theme-royal .cell.owned { border-color: #e6c35c !important; box-shadow: 0 0 14px #e6c35c44 inset; }
+body.theme-royal .cell.blocked { background: rgba(0,0,0,0.9) !important; border-color: #e8e8f044 !important; }
+/* ── CIRCUIT BOARD (2026-12) ── */
+body.theme-circuit {
+    --primary:      #2bffc4;
+    --glow:         #2bffc4;
+    --board-bg:     rgba(2,16,12,0.88);
+    --cell-bg:      rgba(6,30,24,0.82);
+    --border-color: #2bffc455;
+    background: #010705 !important;
+}
+body.theme-circuit, body.theme-circuit .screen, body.theme-circuit #mainMenu, body.theme-circuit #gameView { background: transparent !important; }
+body.theme-circuit #ambientCanvas { background: linear-gradient(180deg, #03140f 0%, #010705 100%); }
+body.theme-circuit .board { background: rgba(2,16,12,0.88) !important; border: 1px solid #2bffc455 !important; box-shadow: 0 0 50px #2bffc422 !important; border-radius: 18px !important; }
+body.theme-circuit .cell:not(.blocked) { background: rgba(6,30,24,0.82) !important; border: 1px solid #2bffc455; border-radius: 12px !important; }
+body.theme-circuit .cell.owned { border-color: #2bffc4 !important; box-shadow: 0 0 14px #2bffc444 inset; }
+body.theme-circuit .cell.blocked { background: rgba(0,0,0,0.9) !important; border-color: #c98a3a44 !important; }
+
+/* ── Orb skins on the Classic board (2026-12). Inline style sets the colour;
+      these layer shading on top, so every player colour still works. ── */
+body.skin-plasma .orb { background-image: radial-gradient(circle at 50% 50%, #fff 0, rgba(255,255,255,.55) 20%, rgba(255,255,255,0) 42%), radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.4) 100%) !important; }
+body.skin-marble .orb { opacity: .92; background-image: linear-gradient(125deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.8) 42%, rgba(255,255,255,0) 54%), linear-gradient(55deg, rgba(255,255,255,0) 50%, rgba(255,255,255,.45) 58%, rgba(255,255,255,0) 66%), radial-gradient(circle, rgba(255,255,255,.18), rgba(0,0,0,.3)) !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); }
+body.skin-cutgem .orb { border-radius: 30% !important; background-image: conic-gradient(from 22.5deg, rgba(255,255,255,.4) 0 12.5%, rgba(0,0,0,.18) 0 25%, rgba(255,255,255,.22) 0 37.5%, rgba(0,0,0,.3) 0 50%, rgba(255,255,255,.3) 0 62.5%, rgba(0,0,0,.12) 0 75%, rgba(255,255,255,.15) 0 87.5%, rgba(0,0,0,.25) 0) !important; }
+body.skin-cutgem .orb::after { border-radius: 30%; }
+body.skin-planet2 .orb { background-image: linear-gradient(180deg, rgba(0,0,0,0) 34%, rgba(0,0,0,.28) 34% 40%, rgba(0,0,0,0) 40% 51%, rgba(0,0,0,.28) 51% 57%, rgba(0,0,0,0) 57% 65%, rgba(0,0,0,.28) 65% 71%, rgba(0,0,0,0) 71%), radial-gradient(circle at 38% 32%, rgba(255,255,255,.45), rgba(0,0,0,.35) 100%) !important; }
+body.skin-planet2 .orb::before { width: 136%; height: 34%; top: 33%; left: -18%; background: none; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; transform: rotate(-20deg); }
+
+/* AI move log line (game.js logAiMove) */
+.ai-move-log { min-height: 0; height: 0; overflow: hidden; text-align: center; font-size: .78rem; font-weight: 700; opacity: 0; transition: opacity .3s; }
+.ai-move-log.show { height: auto; min-height: 1.1em; margin: 2px 0 4px; opacity: .9; }
