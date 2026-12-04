@@ -21,23 +21,45 @@
   if (pn) pn.innerHTML = "Set <b>Graphics → Low</b> and try the <b>Classic</b> theme for silky-smooth chains.";
   if (BUILD.tester) document.title = "Chain Reaction (Test)";
 
-  // Android back button: close the top sheet/modal, else leave the match, else exit.
+  // Android back button: close whatever is on top, else leave the match, else exit.
+  // Order matters: things that open on top of others come first.
   var App = cap.Plugins && cap.Plugins.App;
   if (!App) return;
+  var closers = [
+    ["achievementModal", "closeAchievementBtn"],   // can open on top of Stats
+    ["statsModal", "closeStatsBtn"],
+    ["leaderboardModal", "closeLeaderboardBtn"],
+    ["replaysModal", "closeReplaysBtn"],
+    ["vpvpModal", "vpvpCloseBtn"],
+    ["boardEditor", "beBackBtn"],
+    ["levelSelectModal", "closeLevelSelectBtn"],
+    ["puzzleSelectModal", "closePuzzleSelectBtn"],
+    ["adModal", "closeAdBtn"],
+    ["tutorialOverlay", "tutSkipBtn"],
+    ["levelIntroOverlay", null],                   // hide it, then leave the match below
+    ["levelCompleteOverlay", "lcMenu"],
+    ["puzzleModal", "pzMenu"],
+    ["gameModal", "modalMenuBtn"],
+  ];
   App.addListener("backButton", function () {
     var pw = $("paywallSheet");
     if (pw && pw.classList.contains("active")) { $("paywallClose").click(); return; }
     var sheet = $("systemSidebar");
     if (sheet && sheet.classList.contains("active")) { $("closeSidebar").click(); return; }
-    var closers = [
-      ["levelSelectModal", "closeLevelSelectBtn"], ["puzzleSelectModal", "closePuzzleSelectBtn"],
-      ["adModal", "closeAdBtn"],
-    ];
     for (var i = 0; i < closers.length; i++) {
-      if (shown($(closers[i][0]))) { $(closers[i][1]).click(); return; }
+      var el = $(closers[i][0]);
+      if (!shown(el)) continue;
+      var btn = closers[i][1] && $(closers[i][1]);
+      if (btn) { btn.click(); return; }
+      el.style.display = "none";                   // no close button: just hide it
+      if (closers[i][0] !== "levelIntroOverlay") return;
+      break;                                       // intro: also leave the match
     }
     var gv = $("gameView");
     if (gv && gv.classList.contains("active")) { $("backBtn").click(); return; }
+    // Any other open pop-up that is not listed above: hide it instead of exiting.
+    var open = Array.prototype.filter.call(document.querySelectorAll(".modal-overlay"), shown);
+    if (open.length) { open[open.length - 1].style.display = "none"; return; }
     App.exitApp();
   });
 })();
