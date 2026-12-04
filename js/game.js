@@ -1510,6 +1510,8 @@ if (location.hostname === "localhost") window.__ncrDebug = {
   get board() { return board; },
   box(x, y) { return cellBox(x, y); },
   repaint() { updateScores(); paintAll(); },
+  theme(t) { applyTheme(t); },
+  skin(id) { applySkin(id); },
 };
 
 // ── GOALS (daily objectives + weekly challenge) ──────────────────────────────
