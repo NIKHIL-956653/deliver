@@ -25,6 +25,9 @@ import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
 import { reviewAfterWin } from "./review.js";
 import { getGoals, report as reportGoal, masteryInfo } from "./goals.js";
+import { ENEMY as BOSS_ENEMY, applyBoss, hasBoss, regenCores, destroyCapturedCores, drawBossMarks, clearBossMarks } from "./boss.js";
+import { currentSeason, completeSeasonBoard, SEASON_AI_LABEL, BOARD_COINS, PACK_BONUS } from "./seasons.js";
+import { getGhost, saveGhost, encodeGhost, decodeGhost } from "./ghost.js";
 import { chainScore, gradeFor, submitWin, getRecords, scoreLineHTML, submitSurvival } from "./records.js";
 import { markAiMove, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
 import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
@@ -483,6 +486,9 @@ function initPremiumUI() {
   gridSelect?.addEventListener("change", () => localStorage.setItem("neon_grid_touched", "1"));
   document.getElementById("goalsBtn")?.addEventListener("click", openGoalsModal);
   document.getElementById("survivalBtn")?.addEventListener("click", () => startSurvival(1));
+  document.getElementById("labBtn")?.addEventListener("click", startLab);
+  document.getElementById("seasonBtn")?.addEventListener("click", openSeasonModal);
+  updateSeasonButton();
   updateGoalsButton();
   // Reduce motion: still last-move marker, no screen shake / flash / board pulse.
   applyReduceMotion();
@@ -671,6 +677,7 @@ function startGame() {
     return;
   }
 
+  seasonRun = null;
   useMenuRoster();
   if (!playerTypes || playerTypes.length === 0) {
     const count = parseInt(playerCountSelect.value, 10) || 2;
@@ -696,6 +703,17 @@ function backToMenu() {
     useMenuRoster();
   }
   updateGoalsButton();
+  updateSeasonButton();
+  clearBossMarks();
+  friendGhost = null; activeGhost = null;
+  if (seasonRun) { seasonRun = null; useMenuRoster(); }
+  if (mode === "lab") {
+    mode = document.getElementById("gameModeSelect")?.value || "normal";
+    document.getElementById("labBar")?.style.setProperty("display", "none");
+    const hb = document.getElementById("hintBtn"); if (hb) hb.style.display = "";
+    document.getElementById("sagaObjective")?.classList.remove("active");
+    useMenuRoster();
+  }
   if (mode === "puzzle") {
     mode = document.getElementById("gameModeSelect")?.value || "normal";
     document.getElementById("puzzleHud").style.display = "none";
@@ -1111,6 +1129,8 @@ const ALL_ACHIEVEMENTS = [
   { id: "saga_all_stars",  icon: "💫", title: "Grand Perfectionist", desc: "Earn 3 stars on ALL saga levels",            coins: 200 },
   // ── COMBO CHAINS ───────────────────────────────────────────────────────
   { id: "night_owl",  icon: "🦉", title: "Night Owl",            desc: "Win a match between midnight and 4 AM",        coins: 25, secret: true },
+  { id: "core_breaker", icon: "💠", title: "Core Breaker",       desc: "Destroy a boss core in Saga",                  coins: 25 },
+  { id: "season_champ", icon: "🍂", title: "Season Champion",    desc: "Clear all five boards of a seasonal pack",     coins: 50 },
   { id: "blitz",      icon: "🏁", title: "Blitz",                desc: "Beat the AI in 8 of your moves or fewer",      coins: 50, secret: true },
   { id: "first_spark", icon: "✨", title: "First Spark",          desc: "Set off your very first chain",                coins: 5   },
   { id: "combo_3",   icon: "🔗", title: "First Chain",            desc: "Trigger a 3+ wave chain reaction",              coins: 10  },
@@ -1452,6 +1472,7 @@ function refitBoard() {
   cancelAnimationFrame(_fitRaf);
   _fitRaf = requestAnimationFrame(() => {
     if (document.getElementById("gameView")?.classList.contains("active") && cols && rows) setCellSize(cols, rows);
+    requestAnimationFrame(syncBossMarks);
   });
 }
 // Re-fit whenever the board's container changes size (rotation, fold/unfold, split-screen, keyboard)
@@ -1466,7 +1487,10 @@ function showLevelIntro(level, levelIndex) {
   if (!overlay) return;
   document.getElementById('introLevelNum').textContent = levelIndex + 1;
   document.getElementById('introLevelName').textContent = level.name;
-  document.getElementById('introLevelDesc').textContent = level.description;
+  const core = board.flat().find(c => c.core);
+  document.getElementById('introLevelDesc').textContent = level.description
+    + (core ? ` The enemy core (◆) grows an orb every enemy turn: capture that cell to destroy it.`
+        + (core.shield > 0 ? ` Its shield absorbs your first ${core.shield > 1 ? core.shield + " blasts" : "blast"}.` : "") : "");
   document.getElementById('introIcon').textContent = level.isBoss ? '💀' : '⚡';
   if (level.isBoss) overlay.classList.add('boss-intro');
   else overlay.classList.remove('boss-intro');
@@ -1483,6 +1507,9 @@ if (location.hostname === "localhost") window.__ncrDebug = {
     firstMove = firstMove.map(() => true);
     updateScores(); paintAll(); checkWin();
   },
+  get board() { return board; },
+  box(x, y) { return cellBox(x, y); },
+  repaint() { updateScores(); paintAll(); },
 };
 
 // ── GOALS (daily objectives + weekly challenge) ──────────────────────────────
@@ -1529,6 +1556,150 @@ function openGoalsModal() {
     <div class="goal-note">Coins only buy cosmetics (orb skins). They never buy hints, skips or wins.</div>`;
   track("goals_open", {});
   m.style.display = "flex";
+}
+
+// ── BOSS MARKERS / GHOSTS ────────────────────────────────────────────────────
+let friendGhost = null;          // { level, moves, score } from a pasted code, used once
+let activeGhost = null;          // the ghost this saga level is racing
+let lastWinScore = 0;
+function syncBossMarks() {
+  if (!board.length || !document.getElementById("gameView")?.classList.contains("active") || !hasBoss(board)) { clearBossMarks(); return; }
+  drawBossMarks(board, cellBox);
+}
+window.addEventListener("resize", () => setTimeout(syncBossMarks, 200));
+function sagaTitle() {
+  const level = SAGA_LEVELS[sagaCurrentLevel];
+  const g = activeGhost ? ` · 👻 ${playerMoves}/${activeGhost.moves}` : "";
+  return `⚡ LEVEL ${sagaCurrentLevel + 1}: ${level?.name || ""}${g}`;
+}
+async function shareGhost(g) {
+  if (!g) return;
+  const code = encodeGhost(g.level, g.moves, g.score);
+  const text = `Neon Chain Reaction · I cleared level ${g.level} in ${g.moves} moves. Beat my ghost: ${code}\n(Saga, level list, paste the code)`;
+  track("ghost_share", { level: g.level, moves: g.moves });
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
+    postInfoMsg("Ghost code copied. Send it to a friend.", "#00ffcc", 2400);
+  } catch { /* share sheet closed */ }
+}
+
+// ── CHAIN LAB ────────────────────────────────────────────────────────────────
+// A sandbox: no opponent, no win or loss. Place orbs of either colour, prime the
+// whole board with one tap, and set chains off to see how they travel. Nothing
+// here counts for XP, goals, records or trophies.
+let labBest = 0, labLast = 0;
+function labTitle() { return `🧪 CHAIN LAB · last ×${labLast} · best ×${labBest}`; }
+function syncLabBar() {
+  const bar = document.getElementById("labBar");
+  if (!bar) return;
+  bar.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", +b.dataset.side === current));
+  const so = document.getElementById("sagaObjective");
+  if (so) so.textContent = labTitle();
+  updateStatus();
+}
+function labAfterMove() {
+  labLast = lastChainWaves;
+  if (labLast > labBest) { labBest = labLast; if (labBest >= 5) track("lab_best", { waves: labBest }); }
+  syncLabBar();
+}
+function labFill(kind) {
+  if (resolving || mode !== "lab") return;
+  history = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const c = board[y][x];
+    if (kind === "clear") { c.owner = -1; c.count = 0; }
+    // Top half only, one short of bursting: a single tap sets all of it off and it
+    // pours into the empty half, where it settles. (A fully primed board never settles.)
+    else if (c.owner === -1 && y < rows / 2) { c.owner = current; c.count = capacity(x, y, rows, cols, board) - 1; }
+  }
+  lastMove = null;
+  if (kind === "clear") { labLast = 0; }
+  updateScores(); paintAll(); syncLabBar();
+}
+function startLab() {
+  newMatchGen(); closeModal(); hideLevelComplete();
+  mode = "lab"; isDailyMode = false; customLayout = null; seasonRun = null;
+  track("lab_open", {});
+  document.getElementById("mainMenu").style.display = "none";
+  document.getElementById("gameView")?.classList.add("active");
+  document.getElementById("sagaSkipBtn")?.style.setProperty("display", "none");
+  if (timerContainer) timerContainer.style.display = "none";
+  const hb = document.getElementById("hintBtn"); if (hb) hb.style.display = "none";
+  rows = 8; cols = 6;
+  players = [{ name: "Cyan", color: "#00ffcc" }, { name: "Red", color: "#ff4757" }];
+  playerTypes = [{ type: "human", difficulty: null }, { type: "human", difficulty: null }];
+  applyCrowdRules();
+  scores = [0, 0]; firstMove = [true, true]; current = 0;
+  playing = true; resolving = false; movesMade = 0; playerMoves = 0;
+  history = []; lastMove = null; replayRecord = null; labLast = 0;
+  board = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ owner: -1, count: 0, isBlocked: false })));
+  let bar = document.getElementById("labBar");
+  if (!bar) {
+    bar = document.createElement("div"); bar.id = "labBar"; bar.className = "lab-bar";
+    bar.innerHTML = `<button type="button" data-side="0" class="lab-side"><i style="background:#00ffcc"></i>Cyan</button>
+      <button type="button" data-side="1" class="lab-side"><i style="background:#ff4757"></i>Red</button>
+      <button type="button" id="labPrime" class="lab-act">⚡ Prime</button>
+      <button type="button" id="labClear" class="lab-act">🗑 Clear</button>`;
+    document.getElementById("gameView").appendChild(bar);
+    bar.querySelectorAll("[data-side]").forEach(b => b.onclick = () => { if (!resolving) { current = +b.dataset.side; syncLabBar(); } });
+    bar.querySelector("#labPrime").onclick = () => labFill("prime");
+    bar.querySelector("#labClear").onclick = () => labFill("clear");
+  }
+  bar.style.display = "flex";
+  const so = document.getElementById("sagaObjective");
+  if (so) { so.textContent = labTitle(); so.classList.add("active"); }
+  setCellSize(cols, rows);
+  buildBoardDOM();
+  updateScores(); paintAll(); refitBoard(); syncLabBar();
+  postInfoMsg("Pick a colour, place orbs, set off chains. ⚡ Prime loads the top half.", "#00ffcc", 4200);
+}
+
+// ── SEASONAL PACK ────────────────────────────────────────────────────────────
+// Five shaped boards against the AI, changed every three months (see seasons.js).
+let seasonRun = null;            // { id, i, name, icon } while a season board is being played
+function updateSeasonButton() {
+  const b = document.getElementById("seasonBtn");
+  if (!b) return;
+  const s = currentSeason();
+  b.innerHTML = `${s.icon} ${s.name} <span class="goals-tag">${s.cleared}/5 · ${s.daysLeft} day${s.daysLeft > 1 ? "s" : ""} left</span>`;
+}
+function openSeasonModal() {
+  let m = document.getElementById("seasonModal");
+  if (!m) {
+    m = document.createElement("div");
+    m.id = "seasonModal"; m.className = "modal-overlay";
+    m.innerHTML = `<div class="modal-content"><h2 class="modal-title" id="seasonTitle"></h2><div id="seasonBody" class="modal-body"></div>
+      <div class="modal-actions"><button id="closeSeasonBtn" class="modal-btn primary" type="button">Close</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector("#closeSeasonBtn").onclick = () => { m.style.display = "none"; };
+  }
+  const s = currentSeason();
+  m.querySelector("#seasonTitle").textContent = `${s.icon} ${s.name}`;
+  const body = m.querySelector("#seasonBody");
+  body.innerHTML = `<div class="goal-note">Five special boards, you against the AI. New pack in ${s.daysLeft} day${s.daysLeft > 1 ? "s" : ""}.</div>`
+    + s.boards.map(b => `<button type="button" class="season-row${b.done ? " done" : ""}" data-i="${b.i}">
+        <span class="goal-check">${b.done ? "✅" : "▶"}</span><span class="goal-text">${b.i + 1}. ${b.name}</span>
+        <span class="goal-prog">${SEASON_AI_LABEL[b.ai]} AI</span><span class="goal-coin">${b.done ? "" : "🪙 " + BOARD_COINS}</span></button>`).join("")
+    + `<div class="goal-note">${s.cleared >= 5 ? "Pack cleared. Bonus paid." : `Clear all five for a +${PACK_BONUS} 🪙 bonus and the Season Champion trophy.`}</div>`;
+  body.querySelectorAll(".season-row").forEach(r => r.onclick = () => { m.style.display = "none"; startSeasonBoard(s, +r.dataset.i); });
+  track("season_open", { season: s.id, cleared: s.cleared });
+  m.style.display = "flex";
+}
+function startSeasonBoard(s, i) {
+  const b = s.boards[i];
+  customLayout = b.layout;
+  mode = "normal"; isDailyMode = false;
+  cols = b.layout.cols; rows = b.layout.rows;
+  seasonRun = { id: s.id, i, name: s.name, icon: s.icon };
+  players = [{ name: "You", color: "#00ffcc" }, { name: "Enemy", color: "#ff4757" }];
+  playerTypes = [{ type: "human", difficulty: null }, { type: "ai", difficulty: b.ai }];
+  track("season_board_start", { season: s.id, board: i + 1 });
+  document.getElementById("mainMenu").style.display = "none";
+  document.getElementById("gameView")?.classList.add("active");
+  if (timerContainer) timerContainer.style.display = "none";
+  resetGame();
+  postInfoMsg(`${s.icon} ${b.name} · ${SEASON_AI_LABEL[b.ai]} AI`, "#00ffcc", 2200);
 }
 
 // ── SURVIVAL MODE ────────────────────────────────────────────────────────────
@@ -1720,6 +1891,7 @@ function handleModeChange() {
 
 function resetGame() {
   if (mode === "survival") { startSurvival(1); return; }
+  if (mode === "lab") { startLab(); return; }
   newMatchGen();
   closeModal();
   // First quick match ever: a 30-second "make a huge chain" demo first.
@@ -1873,6 +2045,11 @@ function initSagaLevel(level) {
     board[orb.y][orb.x].count = orb.count;
     firstMove[orb.player] = true; // mark as already placed (for elimination check)
   }
+  if (applyBoss(board, level, sagaCurrentLevel)) track("boss_start", { level: sagaCurrentLevel + 1 });
+  // Ghost to race: a friend's code for this level, else your own best run (never in the Daily).
+  activeGhost = isDailyMode ? null
+    : friendGhost && friendGhost.level === sagaCurrentLevel + 1 ? { moves: friendGhost.moves, score: friendGhost.score, friend: true }
+    : getGhost(level.id);
 
   buildBoardDOM();
 
@@ -1884,7 +2061,7 @@ function initSagaLevel(level) {
 
   const sagaObj = document.getElementById("sagaObjective");
   if (sagaObj) {
-    sagaObj.textContent = `⚡ LEVEL ${sagaCurrentLevel + 1}: ${level.name}`;
+    sagaObj.textContent = sagaTitle();
     sagaObj.classList.add("active");
   }
 
@@ -1897,6 +2074,7 @@ function handleMove(x, y) {
   if (!playing || resolving || playerTypes[current].type === "ai") return;
   if (board[y][x].isBlocked) return;
   if (board[y][x].owner !== -1 && board[y][x].owner !== current) return;
+  if (board[y][x].shield > 0 && current !== BOSS_ENEMY) { postInfoMsg("🛡 Shielded: blast it from a cell next to it", "#7fd8ff", 1800); return; }
   if (onboarding && (x !== 0 || y !== 0)) { markTarget(cellBox(0, 0)); return; }
   clearThreatMarks();
   if (onlineActive()) {                          // 🧪 vpvp: taps go to the room, moves apply from the channel
@@ -1995,9 +2173,16 @@ async function makeMove(x, y) {
     matchBestChain = lastChainWaves;
     if (replayRecord && !isReplaying) replayRecord.best = { move: replayRecord.moves.length - 1, waves: lastChainWaves };
   }
-  if (hasClip() && !onboarding) offerChainClip();
+  if (hasClip() && !onboarding && mode !== "lab") offerChainClip();
 
   updateScores();
+  if (destroyCapturedCores(board)) {
+    postInfoMsg("💥 CORE DESTROYED", "#ffd700", 2200); haptic("mega");
+    track("boss_core_destroyed", { level: sagaCurrentLevel + 1, moves: playerMoves });
+    unlockAchievement("core_breaker", "Core Breaker", "Destroyed a boss core in Saga");
+    syncBossMarks();
+  }
+  if (mode === "lab") { labAfterMove(); return; }
   if (onboarding) { clearMoveMarks(); track("onboarding_chain", { waves: lastChainWaves }); setTimeout(showOnboardingCard, 700); return; }
   if (byAI && playing) markThreats(aiThreatBoxes(mover), showAiThinking());
 
@@ -2406,7 +2591,7 @@ function gfxBurstCap() {
 // memory, back button) never loses a game. The menu offers "Resume".
 const SAVE_KEY = "neon_match_v1";
 function saveMatch() {
-  if (!playing || isReplaying || !board.length || mode === "online" || mode === "puzzle" || mode === "survival") return;
+  if (!playing || isReplaying || !board.length || mode === "online" || mode === "puzzle" || mode === "survival" || mode === "lab" || seasonRun) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 1, savedAt: Date.now(),
@@ -2465,11 +2650,13 @@ function resumeMatch() {
   board = s.board; current = s.current; movesMade = s.movesMade; playerMoves = s.playerMoves || 0;
   firstMove = s.firstMove; scores = s.scores; timeLeft = s.timeLeft; hintsUsed = s.hintsUsed || 0; hintsRemaining = s.hintsRemaining ?? hintsRemaining;
   lastMove = s.lastMove || null; history = []; replayRecord = null; playing = true; newMatchGen();
+  seasonRun = null; friendGhost = null;
+  activeGhost = mode === "saga" && !isDailyMode ? getGhost(SAGA_LEVELS[sagaCurrentLevel]?.id) : null;
 
   document.getElementById("mainMenu").style.display = "none";
   document.getElementById("gameView")?.classList.add("active");
   const sagaObj = document.getElementById("sagaObjective");
-  if (sagaObj) { if (mode === "saga") { sagaObj.textContent = `⚡ LEVEL ${sagaCurrentLevel + 1}: ${SAGA_LEVELS[sagaCurrentLevel]?.name || ""}`; sagaObj.classList.add("active"); } else sagaObj.classList.remove("active"); }
+  if (sagaObj) { if (mode === "saga") { sagaObj.textContent = sagaTitle(); sagaObj.classList.add("active"); } else sagaObj.classList.remove("active"); }
   const skip = document.getElementById("sagaSkipBtn"); if (skip) skip.style.display = canSkipLevel() ? "block" : "none";
   if (timerContainer) timerContainer.style.display = mode === "timeAttack" ? "inline-block" : "none";
   buildBoardDOM();
@@ -2508,7 +2695,7 @@ function canPlayCell(x, y) {
   if (onlineActive() && current !== onlineMySlot()) return false;   // 🧪 vpvp: not your turn
   if (!playerTypes[current] || !playing || resolving || playerTypes[current].type === "ai") return false;
   const c = board[y]?.[x];
-  return !!c && !c.isBlocked && (c.owner === -1 || c.owner === current);
+  return !!c && !c.isBlocked && (c.owner === -1 || c.owner === current) && !(c.shield > 0 && current !== BOSS_ENEMY);
 }
 
 /* ⭐ FAST PHYSICS SYSTEM (mobile-tuned)
@@ -2559,12 +2746,12 @@ async function resolveReactions() {
   };
 
   // Cap at 400 iterations — 400 × 8ms worst case = 3.2s max
-  while (q.length && loops++ < 400) {
+  while (q.length && loops++ < (mode === "lab" ? 120 : 400)) {
     waveCount++;
     updateScores();
 
     // Early exit: if only one player has orbs the game is decided — skip the rest of the animation
-    if (aliveIndices().length <= 1) break;
+    if (mode !== "lab" && aliveIndices().length <= 1) break;
 
     if (document.body.classList.contains("theme-matrix")) triggerMatrixFlash();
     if (localMagmaSettings.heatActive && !IS_TOUCH) triggerHeat();
@@ -2587,16 +2774,24 @@ async function resolveReactions() {
     // 2) MODEL phase — apply every explosion in the wave
     const dirty = new Set();
     const receivers = new Set();
+    let shieldHit = false;
     const launched = [];                        // [x, y, targets, orbs left behind]
     for (const [x, y] of wave) {
       const cap = capacity(x, y, rows, cols, board);
       const cell = board[y][x];
-      const targets = neighbors(x, y, rows, cols, board);
+      const shielded = [];
+      const targets = neighbors(x, y, rows, cols, board).filter(([nx, ny]) => {
+        const t = board[ny][nx];
+        if (!(t.shield > 0) || current === BOSS_ENEMY) return true;
+        t.shield -= 1; shielded.push([nx, ny]); shieldHit = true;   // absorbed: strips one layer
+        return false;
+      });
       // Orbs sent into a wall are absorbed (classic rule). They still fly — into
       // the wall, where they fizzle — so the count of orbs leaving always matches
       // the capacity the player sees. Holes (custom boards) get nothing.
       const walls = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
-        .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cols && ny < rows && board[ny][nx].isBlocked && !board[ny][nx].hidden);
+        .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cols && ny < rows && board[ny][nx].isBlocked && !board[ny][nx].hidden)
+        .concat(shielded);
       launched.push([x, y, targets, Math.max(0, cell.count - cap), walls]);
       cell.count -= cap;
       if (cell.count === 0) cell.owner = -1;
@@ -2626,6 +2821,7 @@ async function resolveReactions() {
       for (const k of dirty) paintCell(k % cols, Math.floor(k / cols));
       for (const [x, y] of wave) boardEl.children[y * cols + x]?.classList.add("pop");
     }
+    if (shieldHit) { syncBossMarks(); postInfoMsg("🛡 Shield hit", "#7fd8ff", 900); haptic("explode", 0.6); }
     for (const [bx, by] of bursts) spawnBlast(bx, by, color);
     // Lightning arcs: link up to three of this wave's blasts to the nearest blast of the last wave
     if (!lowGfx && waveCount >= 2 && prevBursts.length && bursts.length) {
@@ -2668,7 +2864,7 @@ async function resolveReactions() {
   lastChainWaves = waveCount;               // makeMove uses this to judge the clip
   if (waveCount >= 1 && current === 0 && playerTypes[0]?.type !== "ai" && !isReplaying)
     unlockAchievement("first_spark", "First Spark", "Set off your very first chain");
-  if (current === 0 && playerTypes[0]?.type !== "ai" && waveCount >= 3) goal("chain", waveCount);
+  if (mode !== "lab" && current === 0 && playerTypes[0]?.type !== "ai" && waveCount >= 3) goal("chain", waveCount);
   // Time Attack OVERDRIVE: your chains of ×3 or more put seconds back on the clock.
   if (mode === "timeAttack" && playing && waveCount >= 3 && playerTypes[current]?.type !== "ai" && !isReplaying) {
     const add = Math.min(10, waveCount);
@@ -2726,13 +2922,12 @@ function updateStatus() {
     turnBadge.style.background = color;
     const sagaObj = document.getElementById("sagaObjective");
     if (sagaObj?.classList.contains("active")) {
-      const level = SAGA_LEVELS[sagaCurrentLevel];
-      sagaObj.textContent = `⚡ LEVEL ${sagaCurrentLevel + 1}: ${level?.name}`;
+      sagaObj.textContent = sagaTitle();
     }
     return;
   }
   if (players[current]) {
-    statusText.textContent = `${players[current].name}'s turn`;
+    statusText.textContent = players[current].name === "You" ? "Your turn" : `${players[current].name}'s turn`;
     turnBadge.style.background = color;
   }
 }
@@ -2748,6 +2943,7 @@ function aliveIndices() {
 }
 
 function checkWin() {
+  if (mode === "lab") return false;
   if (mode === "saga") {
     const alive = aliveIndices();
     if (alive.length === 1) {
@@ -2780,6 +2976,7 @@ function checkWin() {
     const aiDiff = aiPlayer?.difficulty || null;
 
     // Record game end and get updated stats
+    let seasonLine = "";
     const stats = recordGameEnd(alive[0], aiDiff);
     const totalGames = stats.matches;
     goal("play");
@@ -2838,6 +3035,16 @@ function checkWin() {
       if (currentStreak > bestStreak) setCounter('bestWinStreak', currentStreak);
 
       grantXP(50);
+      if (seasonRun) {
+        const r = completeSeasonBoard(seasonRun.id, seasonRun.i);
+        if (r.first) {
+          const coins = BOARD_COINS + (r.packDone ? PACK_BONUS : 0);
+          addCoins(coins); updateCoinDisplay();
+          seasonLine = `<div class="cs-rec">${seasonRun.icon} ${seasonRun.name}: board ${seasonRun.i + 1} of 5 cleared · +${coins} 🪙</div>`;
+          if (r.packDone) unlockAchievement("season_champ", "Season Champion", "Cleared all five boards of a seasonal pack");
+          track("season_board_win", { season: seasonRun.id, board: seasonRun.i + 1, pack_done: r.packDone });
+        }
+      }
     } else {
       // Reset win streak on loss
       setCounter('winStreak', 0);
@@ -2869,7 +3076,7 @@ function checkWin() {
 
     statusText.textContent = `${winnerName} wins`;        // was left on "CALCULATING..."
     if (!playerWon && hasAI) showGameOver("Defeat", `${winnerName} has taken the system. Try again!`, true, false);
-    else showGameOver("Victory!", `${winnerName} has secured the system!`, true, playerWon);
+    else showGameOver("Victory!", `${winnerName === "You" ? "You have" : winnerName + " has"} secured the system!` + seasonLine, true, playerWon);
     return true;
   }
   return false;
@@ -2881,6 +3088,12 @@ function advanceTurn() {
     current = (current + 1) % players.length;
     loops++;
   } while (firstMove[current] && scores[current] === 0 && loops < players.length);
+
+  // Boss core: grows one orb at the start of every enemy turn.
+  if (mode === "saga" && current === BOSS_ENEMY && !isReplaying) {
+    const grown = regenCores(board, (x, y) => capacity(x, y, rows, cols, board));
+    if (grown.length) { for (const [x, y] of grown) paintCell(x, y); updateScores(); }
+  }
 
   updateStatus();
   refreshTurnVisuals();
@@ -3066,6 +3279,7 @@ function paintAll(withPulse = false) {
     for (let x = 0; x < cols; x++)
       paintCell(x, y, withPulse);
   highlightLastMove();
+  syncBossMarks();
 }
 
 function highlightLastMove() {
@@ -3196,6 +3410,7 @@ function undoMove() {
   paintAll();
   updateStatus();
   updateScores();
+  if (mode === "lab") syncLabBar();
   saveMatch();                                   // so closing the app keeps the undo
   // If (in a multi-AI lobby) it is still an AI's turn, let it think again
   if (playerTypes[current]?.type === "ai") processTurn();
@@ -3340,6 +3555,7 @@ function showAchievementReveal(callback) {
 function scoreThisWin(stars = 0) {
   const hardAI = playerTypes.some(pt => pt?.type === "ai" && pt.difficulty === "hard");
   const score = chainScore({ bestChain: matchBestChain, moves: playerMoves, hardAI, stars });
+  lastWinScore = score;
   const { beat, coins } = submitWin({ score, bestChain: matchBestChain, moves: playerMoves, grid: mode === "saga" ? null : `${cols}x${rows}` });
   if (coins) { addCoins(coins); updateCoinDisplay(); }
   track("chain_score", { score, grade: gradeFor(score), best_chain: matchBestChain, moves: playerMoves, mode, records: beat.join(",") });
@@ -3456,12 +3672,27 @@ function showSagaWin() {
 
   track("level_win", { level: sagaCurrentLevel + 1, stars, moves: playerMoves, par, hints: hintsUsed, fails_before: sagaConsecutiveFails, seconds: levelTimer ? Math.round(levelTimer() / 1000) : null, daily: !!o_daily });
   sagaConsecutiveFails = 0;
+  let scoreHTML = scoreThisWin(stars), ghostShare = null;
+  if (!o_daily) {
+    const g = activeGhost, d = g ? g.moves - playerMoves : 0;
+    const isBest = saveGhost(level.id, { moves: playerMoves, score: lastWinScore });
+    if (g) {
+      const who = g.friend ? "your friend's ghost" : "your ghost";
+      let line = d > 0 ? `👻 You beat ${who} by ${d} move${d > 1 ? "s" : ""}!` : d === 0 ? `👻 Level with ${who}: ${g.moves} move${g.moves > 1 ? "s" : ""} each` : `👻 ${g.friend ? "Your friend's ghost" : "Your ghost"} is still ${-d} move${d < -1 ? "s" : ""} ahead (${g.moves})`;
+      if (d > 0 && !g.friend) { addCoins(10); updateCoinDisplay(); line += " +10 🪙"; }
+      scoreHTML += `<div class="cs-rec ghost-line">${line}</div>`;
+      track("ghost_result", { level: sagaCurrentLevel + 1, diff: d, friend: !!g.friend });
+    }
+    const best = getGhost(level.id);
+    ghostShare = { level: sagaCurrentLevel + 1, moves: best.moves, score: best.score, isBest };
+  }
+  friendGhost = null;
   showLevelComplete({
     levelNum: sagaCurrentLevel + 1,
     name: level.name,
     stars, par, moves: playerMoves, improved: newBest > prevBest && prevBest > 0,
-    xpGain, dailyLine, dailyShare,
-    scoreHTML: scoreThisWin(stars),
+    xpGain, dailyLine, dailyShare, ghostShare,
+    scoreHTML,
     hasNext: sagaCurrentLevel < SAGA_LEVELS.length - 1,
   });
 }
@@ -3488,15 +3719,16 @@ function showLevelComplete(o) {
   const $$ = id => document.getElementById(id);
   $$("lcLevel").textContent = `LEVEL ${o.levelNum}`;
   $$("lcName").textContent = o.name;
-  $$("lcMoves").textContent = `${o.moves} moves · par ${o.par}${o.improved ? " · 🆕 new best" : ""}`;
+  $$("lcMoves").textContent = `${o.moves} move${o.moves === 1 ? "" : "s"} · par ${o.par}${o.improved ? " · 🆕 new best" : ""}`;
   $$("lcXP").textContent = "+0 XP";
   $$("lcDaily").innerHTML = o.dailyLine || "";
   $$("lcDaily").style.display = o.dailyLine ? "" : "none";
   if ($$("lcScore")) $$("lcScore").innerHTML = o.scoreHTML || "";
   const shareBtn = $$("lcShare");
   if (shareBtn) {
-    shareBtn.style.display = o.dailyShare ? "" : "none";
-    shareBtn.onclick = e => { e.stopPropagation(); shareDailyResult(o.dailyShare); };
+    shareBtn.style.display = o.dailyShare || o.ghostShare ? "" : "none";
+    shareBtn.textContent = o.dailyShare ? "📤 Share" : "👻 Challenge";
+    shareBtn.onclick = e => { e.stopPropagation(); o.dailyShare ? shareDailyResult(o.dailyShare) : shareGhost(o.ghostShare); };
   }
   // 3-star cleanup nudge: finished with fewer than 3 stars → say exactly what 3★ needs.
   const nudge = $$("lcNudge");
@@ -3636,6 +3868,26 @@ function showLevelSelect() {
   if (todo.length) {
     nudge.innerHTML = `<span>⭐ ${todo.length} level${todo.length > 1 ? "s" : ""} not at 3 stars yet</span><button type="button" class="modal-btn secondary">Clean up: Level ${todo[0][0] + 1} ▶</button>`;
     nudge.querySelector("button").onclick = () => { track("three_star_cleanup", { level: todo[0][0] + 1, left: todo.length }); pickSagaLevel(todo[0][0]); };
+  }
+
+  // Ghost challenge: paste a friend's code to race their run on the same level.
+  let gh = document.getElementById("lsGhost");
+  if (!gh) {
+    gh = document.createElement("div"); gh.id = "lsGhost"; gh.className = "ls-ghost";
+    gh.innerHTML = `<input id="ghostCodeInput" class="vpvp-input" maxlength="24" placeholder="👻 Friend's ghost code" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <button id="ghostCodeBtn" type="button" class="modal-btn secondary">Race</button><div id="ghostCodeMsg" class="ls-ghost-msg"></div>`;
+    grid.parentElement.insertBefore(gh, grid);
+    gh.querySelector("#ghostCodeBtn").onclick = () => {
+      const r = decodeGhost(gh.querySelector("#ghostCodeInput").value, SAGA_LEVELS.length);
+      const msg = gh.querySelector("#ghostCodeMsg");
+      const progress = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
+      if (!r.ok) { msg.textContent = r.error; return; }
+      if (BUILD.lockLevels && r.level - 1 > progress) { msg.textContent = `That ghost is on level ${r.level}. Reach that level first.`; return; }
+      msg.textContent = ""; gh.querySelector("#ghostCodeInput").value = "";
+      friendGhost = r;
+      track("ghost_code_import", { level: r.level, moves: r.moves });
+      pickSagaLevel(r.level - 1);
+    };
   }
 
   modal.style.display = "flex";
@@ -3915,6 +4167,7 @@ function mySeat() { return onlineActive() ? onlineMySlot() : 0; }
 
 // ── CUSTOM BOARD ──────────────────────────────────────────────────────────────
 function startCustomBoard(layout) {
+  seasonRun = null;
   customLayout = layout;
   mode = "normal";
   isDailyMode = false;
