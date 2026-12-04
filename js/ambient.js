@@ -8,6 +8,10 @@
 //   rain     — Storm:       streaking rain, wind-angled; lightning on demand
 //   petals   — Sakura:      falling petals that sway and spin
 //   stars    — Synthwave:   slow starfield above the horizon grid (CSS draws the grid)
+//   aurora   — Aurora:      green/violet northern-light curtains drifting
+//   nebula   — Nebula:      pink/blue space clouds + twinkling stars
+//   royal    — Royal Gold:  fine gold pinstripes + a slow shimmer sweep
+//   circuit  — Circuit:     copper traces with glowing pulses running along them
 //
 // Same contract as the older modules: fixed canvas at z-index -1, start/stop,
 // gfx-tier aware counts, and the loop parks itself when the tab is hidden.
@@ -91,8 +95,14 @@ function makeStar() {
   };
 }
 
-const SPAWN = { bubbles: makeBubble, rain: makeDrop, petals: makePetal, stars: makeStar };
-const COUNT = { bubbles: 70, rain: 130, petals: 46, stars: 110 };
+// The 2026-12 themes draw from normalised points [0..1] and a clock, not moving particles.
+const makeField = () => ({ x: Math.random(), y: Math.random(), s: Math.random() });
+const SPAWN = { bubbles: makeBubble, rain: makeDrop, petals: makePetal, stars: makeStar,
+                aurora: makeField, nebula: makeField, royal: makeField, circuit: makeField };
+const COUNT = { bubbles: 70, rain: 130, petals: 46, stars: 110, aurora: 1, nebula: 90, royal: 1, circuit: 1 };
+let t0 = 0;
+const CIRCUIT = [[[0,.12],[.3,.12],[.38,.04],[1,.04]], [[0,.94],[.55,.94],[.62,.86],[1,.86]],
+                 [[.08,0],[.08,1]], [[.93,0],[.93,.5],[.86,.58],[.86,1]], [[.2,1],[.2,.8],[.3,.72],[.45,.72]]];
 
 /* ── per-mode draw ────────────────────────────────────────────────────────── */
 
@@ -185,8 +195,51 @@ function draw() {
     }
   }
 
+  else if (mode) drawScene(mode, innerWidth, innerHeight, performance.now() - t0);
+
   ctx.globalAlpha = 1;
   raf = requestAnimationFrame(draw);
+}
+
+function drawScene(m, W, H, t) {
+  const g = ctx;
+  if (m === "aurora") {
+    for (let k = 0; k < 3; k++) {
+      g.beginPath(); g.moveTo(0, 0);
+      for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (.18 + k * .07) + Math.sin(x / 50 + t / 1400 + k * 2) * 18);
+      g.lineTo(W, 0); g.closePath();
+      const gr = g.createLinearGradient(0, 0, 0, H * .4);
+      gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, k === 1 ? "#b07cff44" : "#5cffb440");
+      g.fillStyle = gr; g.fill();
+    }
+  } else if (m === "nebula") {
+    for (const [x, y, c] of [[.25, .2, "#ff7ad930"], [.8, .75, "#56c8ff30"], [.6, .35, "#9a5cff28"]]) {
+      const gr = g.createRadialGradient(W * x, H * y, 0, W * x, H * y, W * .5);
+      gr.addColorStop(0, c); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    }
+    g.fillStyle = "#fff";
+    for (const p of parts) { g.globalAlpha = .4 + .6 * Math.abs(Math.sin(t / 700 + p.s * 9)); g.fillRect(p.x * W, p.y * H, 1.5, 1.5); }
+  } else if (m === "royal") {
+    g.strokeStyle = "#e6c35c22"; g.lineWidth = 1;
+    g.beginPath();
+    for (let x = -H; x < W; x += 22) { g.moveTo(x, 0); g.lineTo(x + H, H); }
+    g.stroke();
+    const sx = ((t / 6) % (W * 2)) - W * .5;
+    const gr = g.createLinearGradient(sx - 60, 0, sx + 60, 0);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(.5, "#ffe9a222"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  } else if (m === "circuit") {
+    g.strokeStyle = "#c98a3a40"; g.lineWidth = 2;
+    for (const p of CIRCUIT) { g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)); g.stroke(); }
+    g.fillStyle = "#2bffc4"; g.shadowColor = "#2bffc4"; g.shadowBlur = 10;
+    CIRCUIT.forEach((p, k) => {
+      const u = (t / 2200 + k * .27) % 1, seg = p.length - 1, i = Math.min(seg - 1, u * seg | 0), f = u * seg - i;
+      const [ax, ay] = p[i], [bx, by] = p[i + 1];
+      g.beginPath(); g.arc((ax + (bx - ax) * f) * W, (ay + (by - ay) * f) * H, 2.5, 0, Math.PI * 2); g.fill();
+    });
+    g.shadowBlur = 0;
+  }
 }
 
 /* ── public API ───────────────────────────────────────────────────────────── */
@@ -195,7 +248,8 @@ export function startAmbient(m) {
   stopAmbient();
   if (!SPAWN[m]) return;
   mount();                                                     // the canvas also carries the theme's sky gradient (CSS)
-  if (window.__gfxTier === "low" && m !== "stars") return;    // low tier: sky only, no animation — keep the GPU for the game
+  if (window.__gfxTier === "low" && m !== "stars") return;
+  t0 = performance.now();    // low tier: sky only, no animation — keep the GPU for the game
   mode = m;
   resize();
   parts = Array.from({ length: tierCount(COUNT[m]) }, () => SPAWN[m](false));

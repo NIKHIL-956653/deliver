@@ -39,7 +39,10 @@ game.js  (main orchestrator — controls all game flow)
 ├── leaderboard.js        — Supabase REST leaderboard: submitScore, fetchLeaderboard
 ├── leaderboard-config.js — Supabase URL/key constants + LEADERBOARD_ENABLED flag
 ├── matrix.js             — Matrix theme canvas background (falling characters)
-└── magma.js              — Magma theme canvas background (falling fire particles)
+├── magma.js              — Magma theme canvas background (falling fire particles)
+├── ambient.js            — shared animated backgrounds for the newer themes (rain, bubbles, petals, stars, aurora, nebula, royal, circuit)
+├── movemark.js           — AI last-move reticle, AI threat outlines, onboarding target, reduce-motion setting
+└── review.js             — Play In-App Review, only after a win (Android app only)
 ```
 
 **Core game rules:**

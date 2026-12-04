@@ -23,6 +23,8 @@ import { track, reportError, timer as trackTimer } from "./analytics.js";
 import { shareResult } from "./sharecard.js";
 import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
+import { reviewAfterWin } from "./review.js";
+import { markAiMove, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
 import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
          clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
 import { remindersSupported, remindersEnabled, setReminders,
@@ -83,7 +85,7 @@ let matchGen = 0;
 const aiWatchdogMs = () => Math.round(5000 + rows * cols * 70);
 let aiWatchdog = 0;
 let hintJob = null;          // 💡 search running in its own worker (see useHint)
-function newMatchGen() { matchGen++; resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
+function newMatchGen() { matchGen++; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
 let replayCurrentId = null;  // id of the replay being watched (for Restart)
 let turnsSinceHint = 0;      // adaptive: how long since the player last asked for help
 let lastNudgeTurn = -99;     // adaptive: avoid nagging every turn
@@ -102,7 +104,7 @@ let replayTimer = null;
 
 // Set by js/build-flags.js (web) or the Android flavor's copy of it (play / tester).
 const BUILD = window.NEON_BUILD || {};
-let cyberSettings = { scanlines: true };
+const RANKS_HIDDEN = true;   // online ranks not ready — tab and "Submit Score" stay hidden until they are
 let localMagmaSettings = { lavaActive: true, heatActive: true };
 
 function init() {
@@ -132,9 +134,11 @@ function init() {
     backToMenu();
   });
 
-  playerCountSelect?.addEventListener("change", () =>
-    setupPlayers(parseInt(playerCountSelect.value, 10))
-  );
+  playerCountSelect?.addEventListener("change", () => {
+    const n = parseInt(playerCountSelect.value, 10);
+    setupPlayers(n);
+    recommendGrid(n);
+  });
 
   modeSelect?.addEventListener("change", handleModeChange);
 
@@ -248,7 +252,9 @@ function init() {
   const savedTheme = getSavedTheme();
 
   if (savedTheme) {
-    const t = canUseTheme(savedTheme) ? savedTheme : "default";
+    const known = savedTheme === "default" || THEME_IDS.includes(savedTheme);   // retired theme → Neon
+    const t = known && canUseTheme(savedTheme) ? savedTheme : "default";
+    if (!known) saveTheme("default");
     applyTheme(t);
     if (themeSelect) themeSelect.value = t;
     if (sidebarThemeSelect) sidebarThemeSelect.value = t;
@@ -302,23 +308,6 @@ function init() {
     e.currentTarget.textContent = matrixSettings.flashOn ? "FLASH: ON" : "FLASH: OFF";
   });
 
-  // Cyberpunk controls
-  document.getElementById("toggleScanlines")?.addEventListener("click", e => {
-    cyberSettings.scanlines = !cyberSettings.scanlines;
-    document.body.classList.toggle("scanlines-active", cyberSettings.scanlines);
-    e.currentTarget.classList.toggle("active", cyberSettings.scanlines);
-    e.currentTarget.textContent = cyberSettings.scanlines ? "SCANLINES: ON" : "SCANLINES: OFF";
-  });
-  document.getElementById("toggleGlitch")?.addEventListener("click", e => {
-    const on = document.body.classList.toggle("glitch-active");
-    e.currentTarget.classList.toggle("active", on);
-    e.currentTarget.textContent = on ? "GLITCH: ON" : "GLITCH: OFF";
-  });
-  document.getElementById("toggleHUD")?.addEventListener("click", e => {
-    const sharp = document.body.classList.toggle("hud-sharp");
-    e.currentTarget.textContent = sharp ? "HUD: SHARP" : "HUD: ROUND";
-    paintAll();
-  });
 
   // Magma controls
   document.getElementById("toggleLava")?.addEventListener("click", e => {
@@ -424,10 +413,12 @@ function init() {
 // ── PREMIUM ───────────────────────────────────────────────────────────────────
 // Every theme the game knows. Adding one = a body class here, CSS, a swatch in
 // index.html, and (optionally) an ambient canvas in applyTheme().
+// Dec 2026: Cyber, Minimal, Flatline, Clockwork, Wood, Metal, CRT Arcade and
+// Blueprint were retired (Nikhil's pick). A saved retired theme falls back to Neon.
 const THEME_IDS = [
-  "theme-matrix", "theme-cyberpunk", "theme-magma", "theme-electric", "theme-ice", "theme-void",
-  "theme-minimal", "theme-flatline", "theme-steampunk", "theme-wood", "theme-metal",
-  "theme-ocean", "theme-synthwave", "theme-crt", "theme-sakura", "theme-blueprint", "theme-amoled",
+  "theme-matrix", "theme-magma", "theme-electric", "theme-ice", "theme-void",
+  "theme-ocean", "theme-synthwave", "theme-sakura", "theme-amoled",
+  "theme-aurora", "theme-nebula", "theme-royal", "theme-circuit",   // added 2026-12
 ];
 function currentThemeId() {
   return THEME_IDS.find(c => document.body.classList.contains(c)) || "default";
@@ -455,6 +446,10 @@ function initPremiumUI() {
   const devWrap = document.getElementById("devPremiumWrap");
   if (devWrap) devWrap.style.display = isMockBilling() && !BUILD.noAds ? "" : "none";
   if (BUILD.noAds) { const b = document.getElementById("premiumBadge"); if (b) b.style.display = "none"; }
+  // Pre-release: hide what isn't finished. Ranks (online leaderboard) everywhere;
+  // the test-only online rooms inside the Android app.
+  const lb = document.getElementById("leaderboardBtn"); if (lb && RANKS_HIDDEN) lb.style.display = "none";
+  if (BUILD.noAds) { const v = document.getElementById("vpvpBtn"); if (v) v.style.display = "none"; }
   document.getElementById("devPremiumToggle")?.addEventListener("click", () => setMockPremium(!isPremium()));
   // Board style: wireframe (default, theme shows through) or tiles
   const bsKey = "neon_board_style";
@@ -484,6 +479,20 @@ function initPremiumUI() {
   // Phones: default to the tall 6×9 board (fills a portrait screen, ~45% bigger cells than 9×9)
   if (IS_TOUCH && !localStorage.getItem("neon_grid_touched") && gridSelect) { gridSelect.value = "6x9"; gridSelect.dispatchEvent(new Event("change")); }
   gridSelect?.addEventListener("change", () => localStorage.setItem("neon_grid_touched", "1"));
+  // Reduce motion: still last-move marker, no screen shake / flash / board pulse.
+  applyReduceMotion();
+  const atb = document.getElementById("aiThinkingToggle");
+  if (atb) {
+    const paintAT = () => { const on = showAiThinking(); atb.textContent = on ? "SHOW AI THREATS: ON" : "SHOW AI THREATS: OFF"; atb.classList.toggle("active", on); };
+    atb.addEventListener("click", () => { localStorage.setItem(AI_THINK_KEY, showAiThinking() ? "0" : "1"); paintAT(); });
+    paintAT();
+  }
+  const rmb = document.getElementById("reduceMotionToggle");
+  if (rmb) {
+    const paintRM = () => { rmb.textContent = reduceMotion() ? "REDUCE MOTION: ON" : "REDUCE MOTION: OFF"; rmb.classList.toggle("active", reduceMotion()); };
+    rmb.addEventListener("click", () => { setReduceMotion(!reduceMotion()); paintRM(); });
+    paintRM();
+  }
   const hb = document.getElementById("hapticsToggle");
   if (hb) {
     const paintH = () => { hb.textContent = hapticsEnabled() ? "HAPTICS: ON" : "HAPTICS: OFF"; hb.classList.toggle("active", hapticsEnabled()); };
@@ -591,13 +600,10 @@ function closePaywall() {
 function openSidebar() {
   document.getElementById("systemSidebar").classList.add("active");
   document.getElementById("matrixSidebarControls").style.display = "none";
-  document.getElementById("cyberpunkSidebarControls").style.display = "none";
   document.getElementById("magmaSidebarControls").style.display = "none";
 
   if (document.body.classList.contains("theme-matrix"))
     document.getElementById("matrixSidebarControls").style.display = "block";
-  else if (document.body.classList.contains("theme-cyberpunk"))
-    document.getElementById("cyberpunkSidebarControls").style.display = "block";
   else if (document.body.classList.contains("theme-magma"))
     document.getElementById("magmaSidebarControls").style.display = "block";
 
@@ -619,10 +625,6 @@ function applyTheme(t) {
   if (t === "theme-matrix") {
     document.body.classList.add("theme-matrix");
     matrixSettings.rainOn = true; drawMatrix();
-  } else if (t === "theme-cyberpunk") {
-    document.body.classList.add("theme-cyberpunk");
-    if (cyberSettings.scanlines)
-      document.body.classList.add("scanlines-active");
   } else if (t === "theme-magma") {
     document.body.classList.add("theme-magma");
     if (localMagmaSettings.lavaActive) {
@@ -642,6 +644,9 @@ function applyTheme(t) {
   } else if (t === "theme-synthwave") {
     document.body.classList.add(t);
     startAmbient("stars");
+  } else if (["theme-aurora", "theme-nebula", "theme-royal", "theme-circuit"].includes(t)) {
+    document.body.classList.add(t);
+    startAmbient(t.slice(6));
   } else if (THEME_IDS.includes(t)) {
     document.body.classList.add(t);
   }
@@ -676,6 +681,7 @@ function startGame() {
 
 function backToMenu() {
   newMatchGen();
+  if (onboarding) { finishOnboarding(true); document.getElementById("onboardCard")?.style.setProperty("display", "none"); }
   customLayout = null;
   onlineLeave();                                 // 🧪 vpvp: no-op unless in a room
   if (mode === "online") mode = "normal";
@@ -726,6 +732,16 @@ function applyCrowdRules() {
 
 // Each player needs room to breathe; nine cells a head is the floor. Returns the
 // smallest listed grid that fits, or null when the current one is already fine.
+// Smart default: a board size that suits the player count, until the player
+// picks a size themselves (then their choice always wins).
+function recommendGrid(n) {
+  if (!gridSelect || localStorage.getItem("neon_grid_touched")) return;
+  const rec = n <= 2 ? (IS_TOUCH ? "6x9" : "9x9") : n <= 4 ? "9x9" : n <= 6 ? "8x12" : "12x12";
+  gridSelect.value = rec;
+  document.querySelectorAll('.chips[data-for="gridSelect"] .chip')
+    .forEach(ch => ch.classList.toggle("active", ch.dataset.value === rec));
+}
+
 function gridForPlayers(n) {
   const need = n * 9;
   const opts = [[6,6],[6,9],[9,9],[8,12],[12,12]];
@@ -1079,6 +1095,7 @@ const ALL_ACHIEVEMENTS = [
   { id: "three_stars_5",   icon: "🌠", title: "Star Chaser",       desc: "Earn 3 stars on 5 saga levels",                coins: 50  },
   { id: "saga_all_stars",  icon: "💫", title: "Grand Perfectionist", desc: "Earn 3 stars on ALL saga levels",            coins: 200 },
   // ── COMBO CHAINS ───────────────────────────────────────────────────────
+  { id: "first_spark", icon: "✨", title: "First Spark",          desc: "Set off your very first chain",                coins: 5   },
   { id: "combo_3",   icon: "🔗", title: "First Chain",            desc: "Trigger a 3+ wave chain reaction",              coins: 10  },
   { id: "combo_5",   icon: "💥", title: "Chain Reaction!",        desc: "Trigger a 5+ wave combo",                      coins: 25  },
   { id: "combo_10",  icon: "☢️", title: "Nuclear!",               desc: "Trigger a 10+ wave chain reaction",            coins: 50  },
@@ -1291,7 +1308,7 @@ function renderSkinSelector() {
       btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}<br><span class="skin-tag on">Equipped</span>`;
     } else if (owned) {
       btn.className = "skin-btn";
-      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}${prem && s.coinPrice ? '<br><span class="skin-tag">★ Premium</span>' : ""}`;
+      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}${prem && s.coinPrice && !BUILD.noAds ? '<br><span class="skin-tag">★ Premium</span>' : ""}`;
       btn.addEventListener("click", () => applySkin(s.id));
     } else if (canAfford) {
       btn.className = "skin-btn coin-buy";
@@ -1414,6 +1431,76 @@ function showLevelIntro(level, levelIndex) {
   };
 }
 
+// ── FIRST-RUN ONBOARDING ─────────────────────────────────────────────────────
+// Instead of three text cards, a brand-new player's first tap sets off a big
+// chain: a 5×5 board with one of their orbs one short of bursting, wrapped in
+// an enemy cluster that is all one short too (the "Test 1" layout: ~10 bursts,
+// enemy wiped). Then one card explains the rule they just watched and sends
+// them into a normal match. No stats, XP or win screen — it's a demo.
+let onboarding = false;
+function startOnboarding() {
+  onboarding = true;
+  mode = mode || "normal";
+  rows = 5; cols = 5;
+  players = [{ name: "You", color: "#00ffcc" }, { name: "Enemy", color: "#ff4757" }];
+  playerTypes = [{ type: "human" }, { type: "static" }];
+  scores = [0, 0]; firstMove = [true, true]; current = 0;
+  playing = true; resolving = false; movesMade = 0; playerMoves = 0;
+  history = []; lastMove = null; replayRecord = null;
+  board = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ owner: -1, count: 0, isBlocked: false })));
+  board[0][0] = { owner: 0, count: 1, isBlocked: false };
+  for (const [x, y, n] of [[1,0,2],[2,0,2],[0,1,2],[1,1,3],[2,1,3],[3,1,3],[0,2,2],[1,2,3],[2,2,3]])
+    board[y][x] = { owner: 1, count: n, isBlocked: false };
+  stopTimer();
+  if (timerContainer) timerContainer.style.display = "none";
+  if (undoBtn) undoBtn.style.display = "none";
+  const hb = document.getElementById("hintBtn"); if (hb) hb.style.display = "none";
+  const sagaObj = document.getElementById("sagaObjective");
+  if (sagaObj) { sagaObj.textContent = "👆 Tap the glowing corner"; sagaObj.classList.add("active"); }
+  setCellSize(cols, rows);
+  buildBoardDOM();
+  updateScores(); paintAll(); refitBoard();
+  if (turnBadge) turnBadge.style.background = players[0].color;
+  statusText.textContent = "Your orb is one away from bursting…";
+  track("onboarding_start", {});
+  setTimeout(() => { if (onboarding && playing) markTarget(cellBox(0, 0)); }, 350);
+}
+function finishOnboarding(skipped = false) {
+  onboarding = false;
+  localStorage.setItem("neon_tutorial_done", "1");
+  clearMoveMarks();
+  document.getElementById("sagaObjective")?.classList.remove("active");
+  if (undoBtn) undoBtn.style.display = "";
+  const hb = document.getElementById("hintBtn"); if (hb) hb.style.display = "";
+  if (timerContainer) timerContainer.style.display = mode === "timeAttack" ? "inline-block" : "none";
+  track("onboarding_done", { skipped });
+}
+function showOnboardingCard() {
+  playing = false;
+  let card = document.getElementById("onboardCard");
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "onboardCard";
+    card.className = "tutorial-overlay";
+    card.innerHTML = `<div class="tutorial-card">
+      <div class="tut-step active">
+        <div class="tut-icon">💥</div>
+        <div class="tut-title">That's a chain reaction!</div>
+        <div class="tut-desc">A cell bursts when it's full: <b>corners 2</b>, <b>edges 3</b>, <b>middle 4</b>. Each burst throws orbs into the next cells and turns them your colour.<br><br>Wipe out every enemy orb to win.</div>
+      </div>
+      <div class="tut-nav"><button id="onboardPlayBtn" class="tut-btn primary" type="button">Play a real match ▶</button></div>
+    </div>`;
+    document.body.appendChild(card);
+  }
+  card.style.display = "flex";
+  document.getElementById("onboardPlayBtn").onclick = () => {
+    card.style.display = "none";
+    finishOnboarding();
+    useMenuRoster();
+    resetGame();
+  };
+}
+
 // ── TUTORIAL ──────────────────────────────────────────────────────────────────
 let tutStep = 0;
 
@@ -1470,6 +1557,11 @@ function handleModeChange() {
 function resetGame() {
   newMatchGen();
   closeModal();
+  // First quick match ever: a 30-second "make a huge chain" demo first.
+  if (!localStorage.getItem("neon_tutorial_done") && (mode === "normal" || mode === "timeAttack") && !customLayout) {
+    startOnboarding();
+    return;
+  }
   localStorage.removeItem(SAVE_KEY);
 
   // Hide saga objective when not in saga mode
@@ -1640,6 +1732,8 @@ function handleMove(x, y) {
   if (!playing || resolving || playerTypes[current].type === "ai") return;
   if (board[y][x].isBlocked) return;
   if (board[y][x].owner !== -1 && board[y][x].owner !== current) return;
+  if (onboarding && (x !== 0 || y !== 0)) { markTarget(cellBox(0, 0)); return; }
+  clearThreatMarks();
   if (onlineActive()) {                          // 🧪 vpvp: taps go to the room, moves apply from the channel
     if (current !== onlineMySlot()) return;
     onlineSendMove(x, y);
@@ -1655,6 +1749,42 @@ function clearHintSpotlight() {
   boardEl.classList.remove("hint-dim");
   for (const el of boardEl.querySelectorAll(".hint-active")) { el.classList.remove("hint-active"); el.title = ""; }
 }
+
+// Viewport box [cx, cy, size] of a cell, on either renderer (for movemark.js).
+function cellBox(x, y) {
+  if (gpu) { const [cx, cy] = gpu.cellCenter(x, y); return [cx, cy, gpu.size]; }
+  const el = boardEl.children[y * cols + x];
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2, Math.min(r.width, r.height)];
+}
+// After an AI move: its cells one orb from bursting that touch one of yours.
+function aiThreatBoxes(owner) {
+  const out = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const c = board[y][x];
+    if (c.owner !== owner || c.isBlocked) continue;
+    if (c.count !== capacity(x, y, rows, cols, board) - 1) continue;
+    const touchesHuman = neighbors(x, y, rows, cols, board).some(([nx, ny]) => {
+      const n = board[ny]?.[nx]; return n && n.owner >= 0 && n.owner !== owner && playerTypes[n.owner]?.type !== "ai";
+    });
+    if (touchesHuman) out.push(cellBox(x, y));
+  }
+  return out.filter(Boolean);
+}
+
+// AI move log: one line under the top bar ("🤖 Enemy played row 3, col 4"),
+// also read out by screen readers (aria-live).
+function logAiMove(who, x, y) {
+  const el = document.getElementById("aiMoveLog");
+  if (!el) return;
+  const name = players[who]?.name || "AI";
+  el.textContent = `🤖 ${name} played row ${y + 1}, col ${x + 1}`;
+  el.style.color = players[who]?.color || "";
+  el.classList.add("show");
+}
+const AI_THINK_KEY = "neon_ai_thinking";
+function showAiThinking() { return localStorage.getItem(AI_THINK_KEY) === "1"; }
 
 async function makeMove(x, y) {
   cancelHint();
@@ -1681,6 +1811,9 @@ async function makeMove(x, y) {
 
   paintCell(x, y);
   firstMove[current] = true;
+  const byAI = playerTypes[current]?.type === "ai" && !isReplaying;
+  const mover = current;
+  if (byAI) { markAiMove(cellBox(x, y)); logAiMove(mover, x, y); }
 
   // Film the board from the moment the orb lands. stopClip() throws the footage
   // away unless the chain turns out to be worth keeping.
@@ -1693,9 +1826,11 @@ async function makeMove(x, y) {
   if (gen !== matchGen) { await stopClip(0); return; }   // player left mid-chain: that match is gone
   await stopClip(lastChainWaves);
   if (gen !== matchGen) return;
-  if (hasClip()) offerChainClip();
+  if (hasClip() && !onboarding) offerChainClip();
 
   updateScores();
+  if (onboarding) { clearMoveMarks(); setTimeout(showOnboardingCard, 700); return; }
+  if (byAI && playing) markThreats(aiThreatBoxes(mover), showAiThinking());
 
   if (mode === "puzzle") {
     puzzleMovesLeft--;
@@ -2360,6 +2495,8 @@ async function resolveReactions() {
   maybePerfAdvisor(badWaves, waveCount);
   hideWaveCounter(waveCount >= 8 ? 1400 : 700);
   lastChainWaves = waveCount;               // makeMove uses this to judge the clip
+  if (waveCount >= 1 && current === 0 && playerTypes[0]?.type !== "ai" && !isReplaying)
+    unlockAchievement("first_spark", "First Spark", "Set off your very first chain");
   if (waveCount >= 3) showChainBadge(waveCount);
   if (totalBlast >= 13) {
     const br = (gpu ? gpu.app.view : boardEl).getBoundingClientRect();
@@ -2532,7 +2669,7 @@ function checkWin() {
     lastWinnerIdx = alive[0];
     const playerWon = alive[0] === mySeat();
     const hasAI = playerTypes.some((pt, i) => i !== 0 && pt?.type === 'ai');
-    if (playerWon && hasAI && LEADERBOARD_ENABLED) {
+    if (playerWon && hasAI && LEADERBOARD_ENABLED && !RANKS_HIDDEN) {
       const submitBtn = document.getElementById("modalLeaderboardBtn");
       if (submitBtn) {
         const aiDiff = playerTypes.find((pt, i) => i !== 0 && pt?.type === 'ai')?.difficulty || null;
@@ -2844,6 +2981,7 @@ function playFakeAd() {
 
 function undoMove() {
   if (!history.length || !playing || resolving || isReplaying || mode === "online") return;
+  clearMoveMarks();
 
   // Cancel any AI move that is being computed / scheduled for the current position
   clearTimeout(aiTimeout);
@@ -3019,6 +3157,7 @@ function showGameOver(t, m, w, playerWon = false) {
   startCelebration();
   const hasAI = playerTypes && playerTypes.some(pt => pt && pt.type === "ai");
   if (hasAI && playerWon) {
+    reviewAfterWin(3500);
     showAchievementReveal(() => {
       modalTitle.textContent = t;
       modalBody.innerHTML = m;
@@ -3118,6 +3257,7 @@ function showSagaWin() {
 // ── LEVEL COMPLETE SEQUENCE ───────────────────────────────────────────────────
 // stars fly in one by one → XP counts up → buttons slide in. Skippable by tapping.
 function showLevelComplete(o) {
+  reviewAfterWin(4000);
   const ov = document.getElementById("levelCompleteOverlay");
   if (!ov) { gameModal.style.display = "flex"; return; }
   const $$ = id => document.getElementById(id);
