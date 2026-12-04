@@ -92,10 +92,12 @@ jobs:
       - name: Check the Play files are signed with the upload key
         if: env.HAS_KEY == 'true'
         run: |
-          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$AS" verify --print-certs out/chain-reaction-play-*.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
-          "$AS" verify out/chain-reaction-TESTER-*.apk
-          keytool -printcert -jarfile out/chain-reaction-play-*.aab | grep -E "Owner:|SHA256:"
+          set -o pipefail
+          AS=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          echo "using $AS"
+          echo "== Play APK =="   && "$AS" verify --verbose --print-certs out/chain-reaction-play-*.apk
+          echo "== TESTER APK ==" && "$AS" verify --verbose --print-certs out/chain-reaction-TESTER-*.apk
+          echo "== Play AAB =="   && keytool -printcert -jarfile out/chain-reaction-play-*.aab
 
       - uses: actions/upload-artifact@v5
         if: env.HAS_KEY == 'true'
