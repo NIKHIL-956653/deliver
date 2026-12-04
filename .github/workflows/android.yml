@@ -67,7 +67,8 @@ jobs:
         if: env.HAS_KEY != 'true'
         run: |
           cd android
-          for i in 1 2 3; do ./gradlew --no-daemon assemblePlayDebug assembleFriendsDebug && break; [ $i = 3 ] && exit 1; sleep 30; done
+          # also builds the release variant unsigned, to catch shrinker (R8) problems early
+          for i in 1 2 3; do ./gradlew --no-daemon assemblePlayDebug assembleFriendsDebug assemblePlayRelease && break; [ $i = 3 ] && exit 1; sleep 30; done
 
       - name: Rename outputs
         run: |
@@ -81,6 +82,12 @@ jobs:
             esac
           done
           ls -la out
+
+      - name: Check each app got the right settings
+        run: |
+          unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'target: "play", lockLevels: true'
+          unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'target: "tester", lockLevels: false'
+          echo "play = levels lock in order; TESTER = every level open"
 
       - uses: actions/upload-artifact@v5
         if: env.HAS_KEY == 'true'
