@@ -1957,11 +1957,14 @@ function blastFactor() { return 1 + ((100 - blastSpeed()) / 100) * 7; }   // 100
 let slowMoBoost = 1;
 function syncBlastTime() { window.__blastTime = slowMoBoost / blastFactor(); }
 let _megaT = 0;
+// Big chains get a short board zoom. They used to ALSO drop to 0.3x speed for
+// 1.5 s, which made every chain of 13+ blasts go fast → slow → fast (waves went
+// 117 ms → 400 ms → 117 ms apart). Players read that as lag, so the pace now
+// stays steady and only the zoom remains.
 function megaSlowMo(ms) {
-  slowMoBoost = 0.3; syncBlastTime();
   boardEl?.parentElement?.classList.add("megazoom");
   clearTimeout(_megaT);
-  _megaT = setTimeout(() => { slowMoBoost = 1; syncBlastTime(); boardEl?.parentElement?.classList.remove("megazoom"); }, ms);
+  _megaT = setTimeout(() => { boardEl?.parentElement?.classList.remove("megazoom"); }, ms);
 }
 syncBlastTime();
 
@@ -2024,7 +2027,9 @@ function applyCellGap(px) {
 let waveSeq = 0;
 function flightMs(wave) {
   const base = window.__gfxTier === "low" ? 115 : 130;
-  const k = wave >= 100 ? 0.3 : wave >= 60 ? 0.45 : wave >= 25 ? 0.7 : 1;
+  // Very long chains still speed up so they end in a few seconds, but as a smooth
+  // ramp (no sudden steps): wave 25 ≈ 0.75x, 60 ≈ 0.55x, 100 ≈ 0.42x, floor 0.3x.
+  const k = Math.max(0.3, 1 / (1 + Math.max(0, wave - 10) / 45));
   return Math.max(34, Math.round(base * k));
 }
 // ── PERFORMANCE ADVISOR ───────────────────────────────────────────────────────

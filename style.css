@@ -2778,3 +2778,12 @@ body.theme-electric #ambientCanvas { background: radial-gradient(circle at cente
 .pz-stars { font-size: 2rem; margin: 6px 0 2px; letter-spacing: 0.1em; }
 .pz-body { color: #9aa5b1; font-size: 0.9rem; margin: 8px 0 16px; }
 @media (max-width: 380px) { .puzzle-hud { top: 54px; } }
+
+/* ── SAFE AREAS (phone notch / camera cutout, status bar, gesture bar) ────────
+   Android 15+ draws apps edge-to-edge, so the top bar sat under the camera and
+   its buttons could not be tapped. Keep content inside the safe area. --sat/--sab
+   exist so tests can fake a notch; on a phone they come from env(). */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+#gameView { padding-top: var(--sat); padding-bottom: var(--sab); }
+.menu-wrap { padding-top: calc(14px + var(--sat)); }
+.modal-overlay { padding-top: var(--sat); padding-bottom: var(--sab); }
