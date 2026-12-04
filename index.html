@@ -494,10 +494,13 @@
       </div>
       <div id="lcMoves" class="lc-moves">—</div>
       <div id="lcXP" class="lc-xp">+0 XP</div>
+      <div id="lcScore" class="lc-score"></div>
       <div id="lcDaily" class="lc-daily" style="display:none"></div>
+      <div id="lcNudge" class="lc-nudge" style="display:none"></div>
       <div class="lc-actions">
         <button id="lcMenu" class="modal-btn secondary" type="button">Menu</button>
         <button id="lcRetry" class="modal-btn secondary" type="button">Retry</button>
+        <button id="lcShare" class="modal-btn secondary" type="button" style="display:none">📤 Share</button>
         <button id="lcNext" class="modal-btn primary" type="button">Next Level ▶</button>
       </div>
       <div class="lc-hint">tap to skip</div>
@@ -677,6 +680,11 @@
     <div id="beListWrap" class="be-body">
       <div id="beList" class="be-list"></div>
       <button id="beNewBtn" class="modal-btn primary be-new">+ New board</button>
+      <div class="be-import">
+        <input id="beCodeInput" class="vpvp-input" maxlength="120" placeholder="Paste a friend's board code" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <button id="beImportBtn" class="modal-btn secondary" type="button">Add</button>
+      </div>
+      <p id="beImportMsg" class="be-status"></p>
     </div>
 
     <div id="beEditWrap" class="be-body" style="display:none">

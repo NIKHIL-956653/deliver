@@ -196,28 +196,49 @@ export function isDailyCompleted() {
     return !!data[getTodayKey()];
 }
 
-export function completeDailyChallenge() {
+const dayKey = back => { const d = new Date(); d.setDate(d.getDate() - back);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+
+// Daily record: data[YYYY-MM-DD] = stars (1-3; older saves hold `true`).
+// Streak freeze: every 7th streak day earns one (max 2). Miss exactly one day and
+// a freeze is spent automatically, so the streak carries on.
+export function completeDailyChallenge(stars = 1) {
     const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
     const today = getTodayKey();
-    if (data[today]) return data._streak || 1;
-    const d = new Date(); d.setDate(d.getDate() - 1);
-    const yesterday = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const newStreak = (data._lastDay === yesterday) ? (data._streak || 0) + 1 : 1;
-    data[today] = true;
+    if (data[today]) return { streak: data._streak || 1, usedFreeze: false, earnedFreeze: false, freezes: data._freezes || 0 };
+    let usedFreeze = false, newStreak = 1;
+    if (data._lastDay === dayKey(1)) newStreak = (data._streak || 0) + 1;
+    else if (data._lastDay === dayKey(2) && (data._freezes || 0) > 0) {
+        data._freezes -= 1; usedFreeze = true; newStreak = (data._streak || 0) + 1;
+    }
+    const earnedFreeze = newStreak % 7 === 0 && (data._freezes || 0) < 2;
+    if (earnedFreeze) data._freezes = (data._freezes || 0) + 1;
+    data[today] = Math.max(1, Math.min(3, stars | 0));
     data._streak = newStreak;
     data._lastDay = today;
     localStorage.setItem('neon_daily', JSON.stringify(data));
-    return newStreak;
+    return { streak: newStreak, usedFreeze, earnedFreeze, freezes: data._freezes || 0 };
 }
 
 export function getDailyStreak() {
     const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
     if (!data._lastDay) return 0;
-    const today = getTodayKey();
-    const d = new Date(); d.setDate(d.getDate() - 1);
-    const yesterday = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    if (data._lastDay === today || data._lastDay === yesterday) return data._streak || 0;
+    if (data._lastDay === getTodayKey() || data._lastDay === dayKey(1)) return data._streak || 0;
+    if (data._lastDay === dayKey(2) && (data._freezes || 0) > 0) return data._streak || 0;   // a freeze will cover yesterday
     return 0;
+}
+export function getDailyFreezes() {
+    return JSON.parse(localStorage.getItem('neon_daily') || '{}')._freezes || 0;
+}
+// Medal counts from every finished daily: 3★ gold, 2★ silver, 1★ (or an old save) bronze.
+export function getDailyMedals() {
+    const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
+    const m = { gold: 0, silver: 0, bronze: 0 };
+    for (const [k, v] of Object.entries(data)) {
+        if (k[0] === '_') continue;
+        if (v === 3) m.gold++; else if (v === 2) m.silver++; else m.bronze++;
+    }
+    return m;
 }
 
 // ── LEVEL STARS ──────────────────────────────────────────────────────────────
