@@ -1,8 +1,8 @@
 // js/build-flags.js — which build is running. Classic script, loaded before game.js.
 // This copy is the WEBSITE (GitHub Pages) build. The Android app replaces this file
-// per flavor (android/app/src/<play|tester>/assets/public/js/build-flags.js):
+// per flavor (android/app/src/<play|friends>/assets/public/js/build-flags.js):
 //   play   : the Google Play release — levels unlock in order, no ads/premium UI yet
-//   tester : the friends' test app    — every level open, no ads/premium UI
+//   friends: the friends' test app    — every level open, no ads/premium UI
 window.NEON_BUILD = {
   target: "web",
   lockLevels: false,   // website keeps every level open (as before)

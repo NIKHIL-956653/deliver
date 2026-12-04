@@ -37,13 +37,13 @@ android {
     }
 
     // play   = the Google Play app (levels unlock in order)
-    // tester = the friends' test app: every level open, installs next to the Play app
+    // friends = the friends' test app: every level open, installs next to the Play app
     flavorDimensions = ["channel"]
     productFlavors {
         play {
             dimension "channel"
         }
-        tester {
+        friends {
             dimension "channel"
             applicationIdSuffix ".tester"
             versionNameSuffix "-test"
