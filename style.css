@@ -2535,3 +2535,38 @@ body.skin-atom2 .orb::before { width: 126%; height: 44%; top: 28%; left: -13%; b
 .goal-row.done .goal-text { color: #7f8b99; text-decoration: line-through; }
 .goal-text { flex: 1; } .goal-prog { font-weight: 800; color: #fff; white-space: nowrap; } .goal-coin { color: #ffd700; font-weight: 700; white-space: nowrap; }
 .goal-note { font-size: .74rem; color: #8a97a8; margin-top: 4px; text-align: left; }
+
+/* ── PHASE D: boss markers, Chain Lab, seasonal pack, ghosts ─────────────── */
+#bossMarks { position: fixed; inset: 0; pointer-events: none; z-index: 55; }
+.bm { position: fixed; box-sizing: border-box; }
+.bm-shield { border: 3px solid #7fd8ff; border-radius: 22%; box-shadow: 0 0 10px #7fd8ffaa, inset 0 0 10px #7fd8ff66;
+  animation: bmShield 1.6s ease-in-out infinite alternate; }
+@keyframes bmShield { from { opacity: .75; } to { opacity: 1; } }
+.bm-gem { position: absolute; top: -5px; left: -5px; width: 34%; height: 34%; min-width: 12px; min-height: 12px;
+  background: #ffd700; border: 2px solid #1a1200; transform: rotate(45deg); border-radius: 3px;
+  box-shadow: 0 0 8px #ffd700; animation: bmGem 1s ease-in-out infinite alternate; }
+@keyframes bmGem { from { transform: rotate(45deg) scale(.85); } to { transform: rotate(45deg) scale(1.1); } }
+.bm-pips { position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px;
+  background: rgba(4, 8, 14, .9); border: 1px solid #7fd8ff; border-radius: 999px; padding: 2px 5px; }
+.bm-pips b { width: 6px; height: 6px; border-radius: 50%; background: #7fd8ff; display: block; }
+body.reduce-motion .bm-shield, body.reduce-motion .bm-gem { animation: none; }
+@media (prefers-reduced-motion: reduce) { .bm-shield, .bm-gem { animation: none; } }
+
+.lab-bar { position: absolute; left: 68px; right: 8px; bottom: calc(14px + var(--sab)); z-index: 60;
+  display: none; gap: 5px; align-items: center; justify-content: center; max-width: 420px;
+  background: rgba(8, 10, 14, .92); border: 1px solid #00ffcc55; border-radius: 999px; padding: 6px 8px; }
+.lab-bar button { background: none; border: 1px solid #ffffff2e; color: #cfd6de; border-radius: 999px;
+  padding: 9px 10px; min-height: 40px; font-size: .74rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.lab-side i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.lab-side.on { border-color: #fff; color: #fff; background: #ffffff1a; }
+.season-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin: 6px 0; padding: 12px 10px;
+  min-height: 48px; background: #ffffff0a; border: 1px solid #ffffff22; border-radius: 10px; color: #e8eef5; font-size: .9rem; cursor: pointer; }
+.season-row .goal-text { flex: 1; }
+.season-row.done { border-color: #2ed57366; }
+.ls-ghost { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.ls-ghost .vpvp-input { flex: 1; min-width: 0; }
+.ls-ghost-msg { flex-basis: 100%; color: #ffa502; font-size: .78rem; min-height: 0; }
+.ghost-line { color: #cfd6de; }
+.lc-actions { flex-wrap: wrap; }
+.lc-actions .modal-btn { flex: 1 1 auto; white-space: nowrap; }
+.lc-actions #lcNext { flex: 1.6 1 auto; }

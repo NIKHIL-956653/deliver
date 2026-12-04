@@ -44,7 +44,10 @@ game.js  (main orchestrator — controls all game flow)
 ├── movemark.js           — AI last-move reticle, AI threat outlines, onboarding target, reduce-motion setting
 ├── review.js             — Play In-App Review, only after a win (Android app only)
 ├── records.js            — Chain Score, grades (C to S+), personal records, survival best
-└── goals.js              — daily objectives, weekly challenge, mastery ranks
+├── goals.js              — daily objectives, weekly challenge, mastery ranks
+├── boss.js               — Saga boss mechanics: regenerating core + shield layers, overlay markers
+├── seasons.js            — seasonal packs: 5 shaped boards vs AI per season, progress
+└── ghost.js              — ghost challenges: best run per saga level, NCG1 share codes
 ```
 
 **Core game rules:**

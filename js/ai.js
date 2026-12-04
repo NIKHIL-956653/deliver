@@ -70,6 +70,8 @@ export function simulateBoardState(initialBoard, x, y, player, rows, cols) {
     cell.count -= cap;
     if (cell.count === 0) cell.owner = -1;
     for (const [nx, ny] of neighbors(cx, cy, rows, cols, clone)) {
+      // Boss shield (saga): absorbs a blast from anyone but the enemy (player 1) and loses a layer.
+      if (clone[ny][nx].shield > 0 && player !== 1) { clone[ny][nx].shield--; continue; }
       clone[ny][nx].owner = player;
       clone[ny][nx].count++;
       if (clone[ny][nx].count >= capacity(nx, ny, rows, cols, clone)) q.push([nx, ny]);
@@ -84,7 +86,7 @@ function legalMoves(board, p, rows, cols) {
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const c = board[y][x];
-      if (!c.isBlocked && (c.owner === -1 || c.owner === p)) v.push({ x, y });
+      if (!c.isBlocked && (c.owner === -1 || c.owner === p) && !(c.shield > 0 && p !== 1)) v.push({ x, y });
     }
   return v;
 }
