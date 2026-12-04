@@ -28,9 +28,9 @@ export const PREMIUM_BENEFITS = [
 // BEFORE game.js runs with an object of the same shape backed by RevenueCat.
 const mockBilling = {
   isMock: true,
-  async getStatus()      { return { active: TESTING_DEFAULT_PREMIUM ? localStorage.getItem(MOCK_KEY) !== "0" : localStorage.getItem(MOCK_KEY) === "1", plan: "mock" }; },
+  async getStatus()      { return { active: FREE_RELEASE || (TESTING_DEFAULT_PREMIUM ? localStorage.getItem(MOCK_KEY) !== "0" : localStorage.getItem(MOCK_KEY) === "1"), plan: "mock" }; },
   async purchase(plan)   { localStorage.setItem(MOCK_KEY, "1"); return { ok: true, plan }; },
-  async restore()        { return { ok: TESTING_DEFAULT_PREMIUM ? localStorage.getItem(MOCK_KEY) !== "0" : localStorage.getItem(MOCK_KEY) === "1" }; },
+  async restore()        { return { ok: FREE_RELEASE || (TESTING_DEFAULT_PREMIUM ? localStorage.getItem(MOCK_KEY) !== "0" : localStorage.getItem(MOCK_KEY) === "1") }; },
   async getOfferings()   { return [
     { id: "monthly", title: "Monthly", price: "[PRICE]/month" },
     { id: "yearly",  title: "Yearly",  price: "[PRICE]/year", badge: "Best value" },
@@ -44,7 +44,12 @@ function billing() { return window.NeonBilling || mockBilling; }
 // BEFORE RELEASE: flip TESTING_DEFAULT_PREMIUM to false (locks return; the dev
 // toggle in Settings → Game still works for QA).
 const TESTING_DEFAULT_PREMIUM = true;
-let _premium = TESTING_DEFAULT_PREMIUM ? localStorage.getItem(MOCK_KEY) !== "0"
+// Android app, first (free) release: no billing yet, so EVERY theme and skin is
+// open for everyone, on purpose. Nothing (not even an old test toggle saved in
+// localStorage) can lock them. Remove when real Play Billing arrives.
+const FREE_RELEASE = !!(window.NEON_BUILD || {}).noAds;
+let _premium = FREE_RELEASE ? true
+             : TESTING_DEFAULT_PREMIUM ? localStorage.getItem(MOCK_KEY) !== "0"
                                        : localStorage.getItem(MOCK_KEY) === "1";
 const listeners = new Set();
 
@@ -86,7 +91,7 @@ export function isMockBilling() { return !!billing().isMock; }
 
 /** Dev-only: flip the mock flag (no effect when the native shell is present). */
 export function setMockPremium(v) {
-  if (!isMockBilling()) return false;
+  if (!isMockBilling() || FREE_RELEASE) return false;
   localStorage.setItem(MOCK_KEY, v ? "1" : "0");
   setPremium(v);
   return true;

@@ -2787,3 +2787,18 @@ body.theme-electric #ambientCanvas { background: radial-gradient(circle at cente
 #gameView { padding-top: var(--sat); padding-bottom: var(--sab); }
 .menu-wrap { padding-top: calc(14px + var(--sat)); }
 .modal-overlay { padding-top: var(--sat); padding-bottom: var(--sab); }
+
+/* ── PHONE FIXES (QA pass, Dec 2026) ─────────────────────────────────────── */
+/* Puzzle bar sat over ⚙ and the status on phones with a notch */
+.puzzle-hud { top: calc(58px + var(--sat)); }
+@media (max-width: 380px) { .puzzle-hud { top: calc(54px + var(--sat)); } }
+/* 🔊 button was inside the gesture-bar area */
+.floating-btn { bottom: calc(20px + var(--sab)); }
+/* "Next Level ▶" overflowed its button: give it more room, trim side padding */
+.lc-actions { align-self: stretch; }               /* was only as wide as its content (241px) */
+.lc-actions .modal-btn { padding-left: 8px; padding-right: 8px; }
+.lc-actions #lcNext { flex: 1.6; }
+/* Bigger tap targets (Android asks for ~48dp; these were 22–31px tall) */
+.game-header .btn.small { min-height: 44px; }
+#sagaSkipBtn { min-height: 40px; padding: 8px 14px !important; }
+.chip { min-height: 40px; }

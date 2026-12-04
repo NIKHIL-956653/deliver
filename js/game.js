@@ -1,6 +1,6 @@
 /* js/game.js - Final Release (Fast Physics + Fixed Walls) */
 
-import { playSound, toggleMute } from "./sound.js";
+import { playSound, toggleMute, isSoundMuted } from "./sound.js";
 import { capacity, neighbors, drawCell } from "./board.js";
 import { buildPlayerSettings } from "./player.js";
 import { makeAIMove, getProfessionalHint, rankMoves, chooseBySkill } from "./ai.js";
@@ -116,6 +116,7 @@ function init() {
   $("#backBtn")?.addEventListener("click", backToMenu);
   undoBtn?.addEventListener("click", undoMove);
 
+  if (soundBtn) soundBtn.textContent = isSoundMuted() ? "🔇" : "🔊";
   soundBtn?.addEventListener("click", () => {
     soundBtn.textContent = toggleMute() ? "🔇" : "🔊";
   });
@@ -734,11 +735,17 @@ function gridForPlayers(n) {
 }
 
 // ── DAILY CHALLENGE ─────────────────────────────────────────────────────────
-function getDailyLevelIndex() {
-  const d = new Date();
-  const seed = d.getFullYear() * 366 + d.getMonth() * 31 + d.getDate();
-  const mixed = ((seed * 1664525 + 1013904223) & 0x7FFFFFFF);
-  return mixed % SAGA_LEVELS.length;
+// One level per calendar day (local time), same for everyone on that date.
+// The old formula only ever produced 6 levels (24, 49, 74, ...), repeating every
+// 6 days. Now: hash of the day number (murmur3 finalizer), skipping the first 5
+// "Test" showcase levels.
+function getDailyLevelIndex(d = new Date()) {
+  let h = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) | 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h = (h ^ (h >>> 16)) >>> 0;
+  const first = Math.min(5, SAGA_LEVELS.length - 1);
+  return first + (h % (SAGA_LEVELS.length - first));
 }
 
 function updateDailyUI() {
@@ -831,11 +838,18 @@ function showChainBadge(waveCount) {
                    : waveCount >= 10 ? 2 : waveCount >= 5  ? 1 : 0;
 
   if (waveCount > (getCounters().maxCombo || 0)) setCounter('maxCombo', waveCount);
-  if (waveCount >= 20)      { unlockAchievement("combo_20", "Annihilator",    "Triggered a 20+ wave chain reaction"); grantXP(100); }
-  else if (waveCount >= 15) { unlockAchievement("combo_15", "Supernova",      "Triggered a 15+ wave chain reaction"); grantXP(75); }
-  else if (waveCount >= 10) { unlockAchievement("combo_10", "Nuclear!",       "Triggered a 10+ wave chain reaction"); grantXP(50); }
-  else if (waveCount >= 5)  { unlockAchievement("combo_5",  "Chain Reaction!","Triggered a 5+ wave combo");           grantXP(20); }
-  else if (waveCount >= 3)  { unlockAchievement("combo_3",  "First Chain",    "Triggered your first 3+ wave chain");  grantXP(10); }
+  // A big chain earns every combo trophy up to its size (a first ×13 used to
+  // unlock only "Nuclear!"); XP is still paid once, for the top tier reached.
+  if (waveCount >= 3)  unlockAchievement("combo_3",  "First Chain",    "Triggered your first 3+ wave chain");
+  if (waveCount >= 5)  unlockAchievement("combo_5",  "Chain Reaction!","Triggered a 5+ wave combo");
+  if (waveCount >= 10) unlockAchievement("combo_10", "Nuclear!",       "Triggered a 10+ wave chain reaction");
+  if (waveCount >= 15) unlockAchievement("combo_15", "Supernova",      "Triggered a 15+ wave chain reaction");
+  if (waveCount >= 20) unlockAchievement("combo_20", "Annihilator",    "Triggered a 20+ wave chain reaction");
+  if (waveCount >= 20)      grantXP(100);
+  else if (waveCount >= 15) grantXP(75);
+  else if (waveCount >= 10) grantXP(50);
+  else if (waveCount >= 5)  grantXP(20);
+  else if (waveCount >= 3)  grantXP(10);
 
   if (waveCount >= 10) postInfoMsg(`⚡ ×${waveCount} chain`, tierColors[tierIdx], 2000);   // the live counter shows the rest
 }
@@ -959,7 +973,7 @@ function getNextClosestAchievement() {
     'speed_win_10': [counters.speedWins || 0, 10],
     'saga_5':       [sagaProgress, 5],  'saga_10': [sagaProgress, 10],
     'saga_15':      [sagaProgress, 15], 'saga_20': [sagaProgress, 20],
-    'saga_all':     [sagaProgress, 25],
+    'saga_all':     [sagaProgress, SAGA_LEVELS.length],
     'streak_3':     [streak, 3],  'streak_7':  [streak, 7],
     'streak_14':    [streak, 14], 'streak_30': [streak, 30],
     'xp_500':       [xp, 500],  'xp_1000': [xp, 1000],
@@ -1058,7 +1072,7 @@ const ALL_ACHIEVEMENTS = [
   { id: "saga_10",      icon: "🎯", title: "Halfway There",        desc: "Complete saga level 10",                       coins: 50  },
   { id: "saga_15",      icon: "💎", title: "Chain Master",         desc: "Complete saga level 15",                       coins: 100 },
   { id: "saga_20",      icon: "🌊", title: "Almost There",         desc: "Complete saga level 20",                       coins: 200 },
-  { id: "saga_all",     icon: "👑", title: "The Legend",           desc: "Complete all 25 saga levels!",                 coins: 200 },
+  { id: "saga_all",     icon: "👑", title: "The Legend",           desc: `Complete all ${SAGA_LEVELS.length} saga levels!`,                 coins: 200 },
   // ── SAGA SKILL ─────────────────────────────────────────────────────────
   { id: "three_stars",     icon: "⭐", title: "Perfectionist",     desc: "Earn 3 stars on a saga level",                 coins: 10  },
   { id: "no_hints",        icon: "🧠", title: "Pure Skill",        desc: "Beat a saga level without using hints",        coins: 10  },
@@ -1095,7 +1109,7 @@ const ALL_ACHIEVEMENTS = [
   { id: "games_100",  icon: "🏟️", title: "Marathon Gamer",       desc: "Play 100 games",                                coins: 50  },
   // ── AI DIFFICULTY ──────────────────────────────────────────────────────
   { id: "beat_easy",    icon: "🤖", title: "Bot Slayer",          desc: "Beat Easy AI",                                  coins: 10  },
-  { id: "beat_normal",  icon: "🎲", title: "Normal Crusher",      desc: "Beat Normal AI",                                coins: 10  },
+  // "Normal Crusher" (beat_normal) removed: the game only offers Easy and Hard AI, so it could never be earned.
   { id: "beat_hard",    icon: "💀", title: "Master Slayer",       desc: "Beat Hard (Master 💀) AI",                      coins: 50  },
   { id: "hard_wins_5",  icon: "🔥", title: "Hard Crusher",        desc: "Beat Hard AI 5 times",                          coins: 100 },
   { id: "hard_wins_10", icon: "💣", title: "Hard Destroyer",      desc: "Beat Hard AI 10 times",                         coins: 200 },
@@ -1464,7 +1478,7 @@ function resetGame() {
 
   // Show/hide in-game skip button
   const sagaSkipBtn = document.getElementById("sagaSkipBtn");
-  if (sagaSkipBtn) sagaSkipBtn.style.display = (mode === "saga") ? "block" : "none";
+  if (sagaSkipBtn) sagaSkipBtn.style.display = canSkipLevel() ? "block" : "none";
 
   if (mode === "saga") {
     const level = SAGA_LEVELS[sagaCurrentLevel];
@@ -2150,7 +2164,7 @@ function resumeMatch() {
   document.getElementById("gameView")?.classList.add("active");
   const sagaObj = document.getElementById("sagaObjective");
   if (sagaObj) { if (mode === "saga") { sagaObj.textContent = `⚡ LEVEL ${sagaCurrentLevel + 1}: ${SAGA_LEVELS[sagaCurrentLevel]?.name || ""}`; sagaObj.classList.add("active"); } else sagaObj.classList.remove("active"); }
-  const skip = document.getElementById("sagaSkipBtn"); if (skip) skip.style.display = mode === "saga" ? "block" : "none";
+  const skip = document.getElementById("sagaSkipBtn"); if (skip) skip.style.display = canSkipLevel() ? "block" : "none";
   if (timerContainer) timerContainer.style.display = mode === "timeAttack" ? "inline-block" : "none";
   buildBoardDOM();
   setCellSize(cols, rows);
@@ -2327,7 +2341,9 @@ async function resolveReactions() {
     // scaled); the DOM board waits the same time on a timer.
     const expected = T * blastFactor() / slowMoBoost;
     const _t0 = performance.now();
-    if (gpu) await gpu.waitLanding(waveId); else await sleep(Math.round(expected));
+    // Safety net: never wait on the renderer forever (a lost landing used to freeze the match).
+    if (gpu) await Promise.race([gpu.waitLanding(waveId), sleep(Math.max(2000, Math.round(expected * 4)))]);
+    else await sleep(Math.round(expected));
     if (gen !== matchGen) return;               // match abandoned mid-chain — touch nothing
     if (performance.now() - _t0 > expected + 120) badWaves++;   // this wave visibly stuttered
 
@@ -2387,7 +2403,9 @@ function updateStatus() {
   setBackgroundPulse(color);
 
   if (mode === "saga") {
-    statusText.textContent = current === 0 ? "Your turn" : "Enemy thinking...";
+    statusText.textContent = current === 0 ? "Your turn"
+      : playerTypes[current]?.type === "ai" ? "Enemy thinking..."
+      : `${players[current]?.name || "Player " + (current + 1)}'s turn`;   // 1v1 / 3P: another human
     turnBadge.style.background = color;
     const sagaObj = document.getElementById("sagaObjective");
     if (sagaObj?.classList.contains("active")) {
@@ -2405,6 +2423,10 @@ function updateStatus() {
 // A player is alive if they have orbs, or haven't placed their first orb yet
 // (preset saga orbs count as placed, so a wiped-out enemy is dead from move 1).
 function aliveIndices() {
+  // Saga: every level gives preset orbs to player 1 and the enemy, so only orbs
+  // count. (A 3rd human with no orbs who had not moved yet used to count as
+  // alive, so wiping out the enemy did not win the level.)
+  if (mode === "saga") return players.map((_, i) => i).filter(i => scores[i] > 0);
   return players.map((_, i) => i).filter(i => scores[i] > 0 || !firstMove[i]);
 }
 
@@ -2415,7 +2437,9 @@ function checkWin() {
       playing = false;
       if (alive[0] === 0) {
         const saved = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
-        if (sagaCurrentLevel + 1 > saved)
+        // The Daily Challenge is any level of the saga: winning it must not mark
+        // every level below it as completed.
+        if (!isDailyMode && sagaCurrentLevel + 1 > saved)
           localStorage.setItem("sagaProgress", (sagaCurrentLevel + 1).toString());
         showSagaWin();
       } else {
@@ -2518,7 +2542,9 @@ function checkWin() {
       }
     }
 
-    showGameOver("Victory!", `${winnerName} has secured the system!`, true, playerWon);
+    statusText.textContent = `${winnerName} wins`;        // was left on "CALCULATING..."
+    if (!playerWon && hasAI) showGameOver("Defeat", `${winnerName} has taken the system. Try again!`, true, false);
+    else showGameOver("Victory!", `${winnerName} has secured the system!`, true, playerWon);
     return true;
   }
   return false;
@@ -2844,6 +2870,7 @@ function undoMove() {
   paintAll();
   updateStatus();
   updateScores();
+  saveMatch();                                   // so closing the app keeps the undo
   // If (in a multi-AI lobby) it is still an AI's turn, let it think again
   if (playerTypes[current]?.type === "ai") processTurn();
 }
@@ -3035,7 +3062,7 @@ function showSagaWin() {
   if (sagaCurrentLevel >= 19)
     unlockAchievement("saga_20", "Almost There", "Completed saga level 20");
   if (sagaCurrentLevel === SAGA_LEVELS.length - 1)
-    unlockAchievement("saga_all", "The Legend", "Completed all 25 saga levels!");
+    unlockAchievement("saga_all", "The Legend", `Completed all ${SAGA_LEVELS.length} saga levels!`);
   if (stars === 3) {
     unlockAchievement("three_stars", "Perfectionist", "Earned 3 stars on a saga level");
     const allStarsData = getAllLevelStars();
@@ -3160,11 +3187,17 @@ function showSagaFail() {
   if (modalReplayBtn) modalReplayBtn.textContent = "Try Again";
   const isLastLevel = sagaCurrentLevel >= SAGA_LEVELS.length - 1;
   if (modalSkipBtn)
-    modalSkipBtn.style.display = (sagaConsecutiveFails >= 2 && !isLastLevel) ? "block" : "none";
+    modalSkipBtn.style.display = canSkipLevel() && !isLastLevel ? "block" : "none";
   gameModal.style.display = "flex";
 }
 
+// Skip is a help for stuck players: only after losing this level twice in a
+// row, never in the Daily Challenge. (It used to show from the first move, and
+// with ads off in the app every tap skipped a level for free.)
+function canSkipLevel() { return mode === "saga" && !isDailyMode && sagaConsecutiveFails >= 2; }
+
 function skipSagaLevel() {
+  if (!canSkipLevel()) return;
   track("level_skip", { level: sagaCurrentLevel + 1, fails: sagaConsecutiveFails });
   sagaConsecutiveFails = 0;
   const saved = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
@@ -3283,12 +3316,20 @@ async function openLeaderboardModal() {
   const gameMode = modeTab?.value || "normal";
   const grid = gridFilter?.value || "9x9";
 
-  body.innerHTML = '<p style="color:#666;text-align:center;padding:20px;">Loading...</p>';
   modal.style.display = "flex";
+  if (!LEADERBOARD_ENABLED) {                    // online ranks are switched off for now
+    body.innerHTML = '<p style="color:#888;text-align:center;padding:20px;">🌐 Online ranks are coming soon.</p>';
+    return;
+  }
+  body.innerHTML = '<p style="color:#666;text-align:center;padding:20px;">Loading...</p>';
 
   const rows_data = await fetchLeaderboard({ mode: gameMode, grid });
   body.innerHTML = "";
 
+  if (rows_data === null) {
+    body.innerHTML = '<p style="color:#888;text-align:center;padding:20px;">Could not load ranks. Check your internet and tap ↻.</p>';
+    return;
+  }
   if (!rows_data.length) {
     body.innerHTML = '<p style="color:#666;text-align:center;padding:20px;">No scores yet. Be the first!</p>';
     return;

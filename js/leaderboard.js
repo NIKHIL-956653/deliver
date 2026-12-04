@@ -36,9 +36,9 @@ export async function fetchLeaderboard({ mode = 'normal', grid = '9x9' } = {}) {
   try {
     const url = `${SUPABASE_URL}/rest/v1/scores?mode=eq.${encodeURIComponent(mode)}&grid=eq.${encodeURIComponent(grid)}&order=${order}&limit=10&select=player_name,score,ai_difficulty,created_at`;
     const res = await fetch(url, { headers });
-    if (!res.ok) return [];
+    if (!res.ok) return null;                    // null = could not load (not "no scores")
     return await res.json();
   } catch {
-    return [];
+    return null;
   }
 }

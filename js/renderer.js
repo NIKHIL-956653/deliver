@@ -561,17 +561,20 @@ export class GPUBoard {
     this.fxLayer.addChild(this.flightLayer);
     const cap = window.__gfxTier === "low" ? 96 : 160;
     this.fliers = [];
-    for (let i = 0; i < cap; i++) {
-      const wrap = new PIXI.Container();
-      const s = new PIXI.Sprite(this.tex.orb); s.anchor.set(0.5);
-      const d = new PIXI.Sprite(PIXI.Texture.EMPTY); d.anchor.set(0.5); d.visible = false;
-      wrap.addChild(s, d);
-      wrap.visible = false;
-      wrap.position.set(-9999, -9999);
-      this.flightLayer.addChild(wrap);
-      this.fliers.push({ wrap, s, d, u: 2, T: 1, sx: 0, sy: 0, tx: 0, ty: 0, size: 0, wave: 0, landed: true });
-    }
+    for (let i = 0; i < cap; i++) this._newFlier();
     this.fHead = 0;
+  }
+  _newFlier() {
+    const wrap = new PIXI.Container();
+    const s = new PIXI.Sprite(this.tex.orb); s.anchor.set(0.5);
+    const d = new PIXI.Sprite(PIXI.Texture.EMPTY); d.anchor.set(0.5); d.visible = false;
+    wrap.addChild(s, d);
+    wrap.visible = false;
+    wrap.position.set(-9999, -9999);
+    this.flightLayer.addChild(wrap);
+    const f = { wrap, s, d, u: 2, T: 1, sx: 0, sy: 0, tx: 0, ty: 0, size: 0, wave: 0, landed: true };
+    this.fliers.push(f);
+    return f;
   }
 
   /**
@@ -593,8 +596,12 @@ export class GPUBoard {
     if (!w) { w = { n: 0, resolve: null, promise: null }; w.promise = new Promise(r => { w.resolve = r; }); this._waves.set(waveId, w); }
     const spawn = ([txc, tyc], absorbed) => {
       this.fHead = (this.fHead + 1) % this.fliers.length;
-      const f = this.fliers[this.fHead];
-      if (!f.landed && f.wave !== waveId) { const old = this._waves.get(f.wave); if (old) this._settle(old); }   // pool wrapped: retire the old one
+      let f = this.fliers[this.fHead];
+      // Pool wrapped onto a flier of THIS wave (25+ cells blowing at once on a
+      // crowded board): reusing it would count it twice, the wave would never
+      // reach zero and the chain froze for good. Grow the pool instead.
+      if (!f.landed && f.wave === waveId) { f = this._newFlier(); this.fHead = this.fliers.length - 1; }
+      else if (!f.landed) { const old = this._waves.get(f.wave); if (old) this._settle(old); }   // an older wave: retire it
       f.sx = sx; f.sy = sy;
       f.tx = txc * step + this.size / 2; f.ty = tyc * step + this.size / 2;
       f.u = 0; f.T = Math.max(1, T); f.wave = waveId; f.landed = false; f.size = size; f.absorbed = absorbed;

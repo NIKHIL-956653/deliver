@@ -14,7 +14,8 @@ const FILES = {
 const VOLUME   = { click: 0.5, explode: 0.45, win: 0.6 };
 const THROTTLE = { click: 40, explode: 70, win: 500 };   // ms between plays of the same sound
 
-let isMuted = false;
+const MUTE_KEY = "neon_muted";
+let isMuted = (() => { try { return localStorage.getItem(MUTE_KEY) === "1"; } catch { return false; } })();
 let ctx = null, master = null;
 const buffers = {};
 const lastPlay = {};
@@ -26,7 +27,7 @@ function getCtx() {
   if (!AC) return null;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = 1;
+  master.gain.value = isMuted ? 0 : 1;
   master.connect(ctx.destination);
   return ctx;
 }
@@ -61,8 +62,10 @@ if (getCtx()) Object.keys(FILES).forEach(load);
 export function toggleMute() {
   isMuted = !isMuted;
   if (master) master.gain.value = isMuted ? 0 : 1;
+  try { localStorage.setItem(MUTE_KEY, isMuted ? "1" : "0"); } catch {}   // remembered after a restart
   return isMuted;
 }
+export function isSoundMuted() { return isMuted; }
 
 export function playSound(name) {
   if (isMuted) return;
