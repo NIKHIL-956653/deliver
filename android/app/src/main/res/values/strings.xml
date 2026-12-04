@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Neon Chain Reaction</string>
+    <string name="title_activity_main">Neon Chain Reaction</string>
+    <string name="package_name">com.thretrix.chainreaction</string>
+    <string name="custom_url_scheme">com.thretrix.chainreaction</string>
+</resources>
