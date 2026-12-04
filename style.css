@@ -2528,3 +2528,10 @@ body.skin-atom2 .orb { background-image: radial-gradient(circle at 38% 32%, rgba
 body.skin-atom2 .orb::before { width: 126%; height: 44%; top: 28%; left: -13%; background: none; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; transform: rotate(34deg); }
 /* Classic board: cells are <button>s, and the browser's default 1px 6px padding squeezed every orb into an oval. */
 .board .cell { padding: 0; }
+
+/* ── Goals + Survival (Phase C) ── */
+.goals-tag { font-size: .68rem; font-weight: 700; opacity: .85; margin-left: 6px; }
+.goal-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: .86rem; color: #cfd8e3; text-align: left; }
+.goal-row.done .goal-text { color: #7f8b99; text-decoration: line-through; }
+.goal-text { flex: 1; } .goal-prog { font-weight: 800; color: #fff; white-space: nowrap; } .goal-coin { color: #ffd700; font-weight: 700; white-space: nowrap; }
+.goal-note { font-size: .74rem; color: #8a97a8; margin-top: 4px; text-align: left; }
