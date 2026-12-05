@@ -4,7 +4,7 @@ import { playSound, toggleMute, isSoundMuted } from "./sound.js";
 import { capacity, neighbors, drawCell } from "./board.js";
 import { buildPlayerSettings } from "./player.js";
 import { makeAIMove, getProfessionalHint, rankMoves, chooseBySkill } from "./ai.js";
-import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRipple, spawnVoidImplosion, spawnMegaBlast, triggerShake, triggerFlash, triggerGlitch, triggerHeat, startCelebration, setBackgroundPulse,
+import { spawnParticles, spawnShockwave, spawnVoidCollapse, spawnPulse, spawnRipple, spawnVoidImplosion, spawnMegaBlast, triggerShake, triggerFlash, triggerGlitch, triggerHeat, setBackgroundPulse,
          spawnArc, spawnElemental, spawnHearts } from "./fx.js";
 import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme,
          isDailyCompleted, completeDailyChallenge, getDailyStreak, getDailyFreezes, getDailyMedals,
@@ -25,6 +25,7 @@ import { initBoardEditor, seats as boardSeats } from "./boardeditor.js";
 import { GPUBoard } from "./renderer.js";
 import { reviewAfterWin } from "./review.js";
 import { getGoals, report as reportGoal, masteryInfo } from "./goals.js";
+import { celebrate, stopCelebration } from "./celebrate.js";
 import { ENEMY as BOSS_ENEMY, applyBoss, hasBoss, regenCores, destroyCapturedCores, drawBossMarks, clearBossMarks } from "./boss.js";
 import { currentSeason, completeSeasonBoard, SEASON_AI_LABEL, BOARD_COINS, PACK_BONUS } from "./seasons.js";
 import { getGhost, saveGhost, encodeGhost, decodeGhost } from "./ghost.js";
@@ -90,7 +91,7 @@ let matchGen = 0;
 const aiWatchdogMs = () => Math.round(5000 + rows * cols * 70);
 let aiWatchdog = 0;
 let hintJob = null;          // 💡 search running in its own worker (see useHint)
-function newMatchGen() { matchGen++; matchBestChain = 0; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
+function newMatchGen() { stopCelebration(); matchGen++; matchBestChain = 0; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
 let replayCurrentId = null;  // id of the replay being watched (for Restart)
 let turnsSinceHint = 0;      // adaptive: how long since the player last asked for help
 let lastNudgeTurn = -99;     // adaptive: avoid nagging every turn
@@ -1510,6 +1511,7 @@ if (location.hostname === "localhost") window.__ncrDebug = {
   get board() { return board; },
   box(x, y) { return cellBox(x, y); },
   repaint() { updateScores(); paintAll(); },
+  celebrate(name, c) { return celebrate(c || "#00ffcc", name); },
   theme(t) { applyTheme(t); },
   skin(id) { applySkin(id); },
 };
@@ -3573,8 +3575,9 @@ function showGameOver(t, m, w, playerWon = false) {
   clearSavedMatch();
   playSound("win");
   haptic(playerWon ? "win" : "lose");
-  startCelebration();
   const hasAI = playerTypes && playerTypes.some(pt => pt && pt.type === "ai");
+  // Win celebration (one of five, at random) in the winner's colour. None when the AI beat you.
+  const winColor = players[lastWinnerIdx]?.color;
   if (hasAI && playerWon) {
     m += scoreThisWin(0);
     reviewAfterWin(3500);
@@ -3582,8 +3585,10 @@ function showGameOver(t, m, w, playerWon = false) {
       modalTitle.textContent = t;
       modalBody.innerHTML = m;
       gameModal.style.display = "flex";
+      celebrate(winColor);                       // after the trophy list, with the Victory card
     });
   } else {
+    if (playerWon || !hasAI) celebrate(winColor);
     modalTitle.textContent = t;
     modalBody.innerHTML = m;
     gameModal.style.display = "flex";
@@ -3594,7 +3599,7 @@ function showSagaWin() {
   clearSavedMatch();
   playSound("win");
   haptic("win");
-  startCelebration();
+  celebrate(players[0]?.color);
 
   const level = SAGA_LEVELS[sagaCurrentLevel];
 
@@ -3677,7 +3682,7 @@ function showSagaWin() {
   let scoreHTML = scoreThisWin(stars), ghostShare = null;
   if (!o_daily) {
     const g = activeGhost, d = g ? g.moves - playerMoves : 0;
-    const isBest = saveGhost(level.id, { moves: playerMoves, score: lastWinScore });
+    const isBest = playerMoves > 0 && saveGhost(level.id, { moves: playerMoves, score: lastWinScore });
     if (g) {
       const who = g.friend ? "your friend's ghost" : "your ghost";
       let line = d > 0 ? `👻 You beat ${who} by ${d} move${d > 1 ? "s" : ""}!` : d === 0 ? `👻 Level with ${who}: ${g.moves} move${g.moves > 1 ? "s" : ""} each` : `👻 ${g.friend ? "Your friend's ghost" : "Your ghost"} is still ${-d} move${d < -1 ? "s" : ""} ahead (${g.moves})`;
@@ -3686,7 +3691,7 @@ function showSagaWin() {
       track("ghost_result", { level: sagaCurrentLevel + 1, diff: d, friend: !!g.friend });
     }
     const best = getGhost(level.id);
-    ghostShare = { level: sagaCurrentLevel + 1, moves: best.moves, score: best.score, isBest };
+    if (best) ghostShare = { level: sagaCurrentLevel + 1, moves: best.moves, score: best.score, isBest };
   }
   friendGhost = null;
   showLevelComplete({
