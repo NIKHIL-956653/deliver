@@ -41,13 +41,14 @@ game.js  (main orchestrator — controls all game flow)
 ├── matrix.js             — Matrix theme canvas background (falling characters)
 ├── magma.js              — Magma theme canvas background (falling fire particles)
 ├── ambient.js            — shared animated backgrounds for the newer themes (rain, bubbles, petals, stars, aurora, nebula, royal, circuit)
-├── movemark.js           — AI last-move reticle, AI threat outlines, onboarding target, reduce-motion setting
+├── movemark.js           — AI last-move outline (AI's colour), AI threat outlines, onboarding target, reduce-motion setting
 ├── review.js             — Play In-App Review, only after a win (Android app only)
 ├── records.js            — Chain Score, grades (C to S+), personal records, survival best
 ├── goals.js              — daily objectives, weekly challenge, mastery ranks
 ├── boss.js               — Saga boss mechanics: regenerating core + shield layers, overlay markers
 ├── seasons.js            — seasonal packs: 5 shaped boards vs AI per season, progress
 ├── ghost.js              — ghost challenges: best run per saga level, NCG1 share codes
+├── colorwheel.js         — colour wheel that replaces the system picker for every colour input
 └── celebrate.js          — win celebrations: one of five at random (stars, confetti, fireworks, shockwave, ribbons)
 ```
 
@@ -81,6 +82,7 @@ Netlify-ready via `netlify.toml` (publish root: `.`, 1-hour cache headers, secur
 Capacitor 9 wraps the same web files. `npm run build:web` copies them into `www/` (gitignored); `npx cap sync android` copies `www/` into the Android project. Package: `com.thretrix.chainreaction` (permanent).
 
 - Flavors: `play` (Play Store: levels unlock in order, 3 hints, no ad/premium UI) and `friends` (tester app; Gradle forbids flavor names starting with "test") (`.tester` suffix, every level open). Each flavor overrides `js/build-flags.js` from `android/app/src/<play|friends>/assets/public/js/`. The website's copy keeps everything open.
+- The `play` flavor also sets `hideTestLevels`, which drops the five "Test" saga levels (ids 901-905). Puzzle Mode and Blitz are switched off by `HALT_PUZZLE` / `HALT_BLITZ` in `js/game.js` (code kept).
 - `js/native.js` runs only inside the app: Android back button, hides the PWA install button, relabels the placeholder ad buttons.
 - Builds run in GitHub Actions (`.github/workflows/android.yml`); signing uses the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` secrets. versionCode = workflow run number; versionName = `package.json` version.
 - App icons/splash: source images in `assets/`, regenerate with `npx capacitor-assets generate --android`.

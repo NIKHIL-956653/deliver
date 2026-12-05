@@ -4256,3 +4256,13 @@ export const SAGA_LEVELS = [
 
 // Bliss levels not yet implemented
 export const BLISS_LEVELS = [];
+
+// The five "Test" showcase levels (ids 901-905) are left out of builds that set
+// hideTestLevels (the Google Play release). Saga then starts at Level 1 proper.
+export const TEST_LEVEL_COUNT = (() => {
+    const isTest = l => l.id >= 901 && l.id <= 905;
+    if (typeof window !== "undefined" && window.NEON_BUILD?.hideTestLevels) {
+        for (let i = SAGA_LEVELS.length - 1; i >= 0; i--) if (isTest(SAGA_LEVELS[i])) SAGA_LEVELS.splice(i, 1);
+    }
+    return SAGA_LEVELS.filter(isTest).length;
+})();

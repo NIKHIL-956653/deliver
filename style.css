@@ -2406,6 +2406,11 @@ body.theme-electric #ambientCanvas { background: radial-gradient(circle at cente
 #moveMarks { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
 .mm-reticle, .mm-threat { position: fixed; box-sizing: border-box; transition: opacity .4s ease; }
 .mm-out { opacity: 0; }
+.mm-outline { position: fixed; box-sizing: border-box; border: 4px solid var(--mm-col, #ffd700); border-radius: 9px;
+  box-shadow: 0 0 0 2px #fff, 0 0 14px var(--mm-col, #ffd700), inset 0 0 10px var(--mm-col, #ffd700);
+  animation: mmOutlineIn .28s ease-out; }
+@keyframes mmOutlineIn { from { transform: scale(1.35); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+body.reduce-motion .mm-outline { animation: none; }
 .mm-ring { position: absolute; inset: 14%; border-radius: 50%; border: 3px solid #fff;
   box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 0 14px rgba(255,255,255,.7); }
 .mm-reticle b { position: absolute; width: 26%; height: 26%; border: 0 solid #fff;
@@ -2576,3 +2581,44 @@ body.reduce-motion .bm-shield, body.reduce-motion .bm-gem { animation: none; }
    page flow, under the title, instead of floating at a fixed height. */
 #gameView > .puzzle-hud { position: static; transform: none; align-self: center; flex-shrink: 0; margin: 2px 0 6px; top: auto; left: auto; }
 #puzzleRetryBtn { min-height: 44px; min-width: 76px; padding: 8px 16px; font-size: 0.8rem; }
+
+/* ═══ Polish batch ═══════════════════════════════════════════════════════════ */
+/* Halted modes: hidden, code kept (HALT_PUZZLE / HALT_BLITZ in js/game.js) */
+body.halt-puzzle #puzzleBtn { display: none !important; }
+body.halt-blitz .mode-card[data-mode="timeAttack"] { display: none !important; }
+body.halt-blitz .mode-cards { grid-template-columns: repeat(2, 1fr); }
+
+/* Replays: the buttons stay inside their card on narrow phones */
+.replay-row { flex-wrap: wrap; }
+.replay-info { min-width: 0; flex: 1 1 120px; }
+.replay-info span { overflow-wrap: anywhere; }
+.replay-actions { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 1; max-width: 100%; }
+.replay-actions .modal-btn { margin: 0; padding: 8px 12px; min-width: 44px; min-height: 40px; width: auto; flex: 0 0 auto; font-size: .85rem; white-space: nowrap; }
+
+/* Orbs float inside the cell (Classic board; the GPU board does this in renderer.js) */
+@keyframes orb-drift { 0%,100% { transform: translate(-7%, 4%); } 25% { transform: translate(5%, -8%); } 50% { transform: translate(8%, 5%); } 75% { transform: translate(-4%, 8%); } }
+@keyframes orb-x1 { from { transform: translate(-50%, -50%); } to { transform: translate(50%, 50%); } }
+@keyframes orb-x2 { from { transform: translate(50%, -50%); } to { transform: translate(-50%, 50%); } }
+body:not(.gfx-low):not(.reduce-motion) .orb.one { animation: orb-drift 5s ease-in-out infinite !important; }
+body:not(.gfx-low):not(.reduce-motion) .pair-improved { position: relative; }
+body:not(.gfx-low):not(.reduce-motion) .pair-improved .orb.two-orb { position: absolute; animation: orb-x1 1.7s ease-in-out infinite alternate !important; }
+body:not(.gfx-low):not(.reduce-motion) .pair-improved .orb.two-orb:nth-child(2) { animation-name: orb-x2 !important; animation-delay: -.85s !important; }
+body:not(.gfx-low):not(.reduce-motion) .cell.critical .pair-improved .orb.two-orb { animation-duration: .9s !important; }
+
+/* Colour wheel (js/colorwheel.js) */
+#colorWheelOverlay { position: fixed; inset: 0; z-index: 9500; display: none; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.72); padding: 16px; }
+.cw-card { background: #0b0f16; border: 1px solid #00ffcc55; border-radius: 16px; padding: 16px; width: min(100%, 304px);
+  display: flex; flex-direction: column; align-items: center; gap: 14px; box-shadow: 0 0 30px rgba(0,255,204,.18); }
+.cw-title { color: #fff; font-weight: 700; letter-spacing: .04em; }
+.cw-wheel { position: relative; width: 264px; height: 264px; max-width: 100%; touch-action: none; }
+.cw-wheel canvas { width: 264px; height: 264px; display: block; border-radius: 50%; touch-action: none; cursor: crosshair; }
+.cw-dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid #fff;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.7); pointer-events: none; }
+.cw-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+.cw-preview { width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; flex: 0 0 auto; }
+.cw-row .modal-btn { flex: 1; margin: 0; min-height: 44px; }
+
+/* Fit-screen / 3+ player boards: less padding around the board */
+body.board-fill .board-container { padding-top: 2px; padding-bottom: calc(40px + var(--sab, 0px)); }
+body.board-fill .floating-btn { left: 6px; bottom: calc(4px + var(--sab, 0px)); width: 32px; height: 32px; font-size: .8rem; }

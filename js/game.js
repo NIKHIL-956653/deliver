@@ -16,7 +16,8 @@ import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme
          canClaimDailyCoins, claimDailyCoins,
          saveColorblindMode, getColorblindMode,
          saveReplay, getReplays, deleteReplay } from "./storage.js";
-import { SAGA_LEVELS } from "./levels.js";
+import { SAGA_LEVELS, TEST_LEVEL_COUNT } from "./levels.js";
+import { initColorWheel } from "./colorwheel.js";
 import { PUZZLES } from "./puzzles.js";
 import { haptic, hapticsEnabled, setHaptics, hapticsSupported } from "./haptics.js";
 import { track, reportError, timer as trackTimer } from "./analytics.js";
@@ -30,7 +31,7 @@ import { ENEMY as BOSS_ENEMY, applyBoss, hasBoss, regenCores, destroyCapturedCor
 import { currentSeason, completeSeasonBoard, SEASON_AI_LABEL, BOARD_COINS, PACK_BONUS } from "./seasons.js";
 import { getGhost, saveGhost, encodeGhost, decodeGhost } from "./ghost.js";
 import { chainScore, gradeFor, submitWin, getRecords, scoreLineHTML, submitSurvival } from "./records.js";
-import { markAiMove, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
+import { markAiMove, clearAiMark, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
 import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
          clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
 import { remindersSupported, remindersEnabled, setReminders,
@@ -764,12 +765,34 @@ function applyCrowdRules() {
 // smallest listed grid that fits, or null when the current one is already fine.
 // Smart default: a board size that suits the player count, until the player
 // picks a size themselves (then their choice always wins).
-function recommendGrid(n) {
-  if (!gridSelect || localStorage.getItem("neon_grid_touched")) return;
-  const rec = n <= 2 ? (IS_TOUCH ? "6x9" : "9x9") : n <= 4 ? "9x9" : n <= 6 ? "8x12" : "12x12";
-  gridSelect.value = rec;
+let gridBeforeFit = null;
+function setGridValue(v) {
+  gridSelect.value = v;
   document.querySelectorAll('.chips[data-for="gridSelect"] .chip')
-    .forEach(ch => ch.classList.toggle("active", ch.dataset.value === rec));
+    .forEach(ch => ch.classList.toggle("active", ch.dataset.value === v));
+}
+function recommendGrid(n) {
+  if (!gridSelect) return;
+  // 3+ players: the board is shaped to fill the screen. Any size can still be picked after.
+  if (n >= 3) { if (gridSelect.value !== "fit") { gridBeforeFit = gridSelect.value; setGridValue("fit"); } return; }
+  if (gridSelect.value === "fit") { setGridValue(gridBeforeFit || (IS_TOUCH ? "6x9" : "9x9")); return; }
+  if (localStorage.getItem("neon_grid_touched")) return;
+  setGridValue(IS_TOUCH ? "6x9" : "9x9");
+}
+
+// "Fit screen": columns by player count, rows from the shape of the screen, so
+// the board uses all the room under the top bar (taller boards on phones).
+let fitDims = "";
+function fitGrid(n) {
+  const W = window.innerWidth - 12, H = window.innerHeight - 150;
+  const narrow = n <= 3 ? 6 : n === 4 ? 7 : n <= 6 ? 8 : 9;
+  const portrait = H >= W;
+  const short = portrait ? W : H, long = portrait ? H : W;
+  const cell = Math.min(88, (short * 0.94) / narrow);
+  let other = Math.floor((long * 0.97) / cell);
+  other = Math.max(narrow, Math.min(narrow * 2, other));
+  while (narrow * other < n * 9) other++;
+  return portrait ? [narrow, other] : [other, narrow];
 }
 
 function gridForPlayers(n) {
@@ -790,7 +813,7 @@ function getDailyLevelIndex(d = new Date()) {
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   h = (h ^ (h >>> 16)) >>> 0;
-  const first = Math.min(5, SAGA_LEVELS.length - 1);
+  const first = Math.min(TEST_LEVEL_COUNT, SAGA_LEVELS.length - 1);
   return first + (h % (SAGA_LEVELS.length - first));
 }
 
@@ -1104,6 +1127,12 @@ function updateMenuHints() {
 }
 
 // ── ACHIEVEMENTS DATA ─────────────────────────────────────────────────────
+// Modes that are switched off for now. Their code stays; flip to false to bring one back.
+const HALT_PUZZLE = true;   // Puzzle Mode: to be redesigned
+const HALT_BLITZ = true;    // Blitz / Time Attack (120 s)
+document.body.classList.toggle("halt-puzzle", HALT_PUZZLE);
+document.body.classList.toggle("halt-blitz", HALT_BLITZ);
+initColorWheel();
 const ALL_ACHIEVEMENTS = [
   // ── VICTORIES ────────────────────────────────────────────────────────────
   { id: "first_win",    icon: "🏆", title: "First Victory!",       desc: "Win your very first game",                     coins: 10  },
@@ -1171,7 +1200,7 @@ const ALL_ACHIEVEMENTS = [
   // ── BOARD SPECIAL ──────────────────────────────────────────────────────
   { id: "big_board",   icon: "🗺️", title: "Big Brain",           desc: "Win a game on a 9×9 grid",                     coins: 100 },
   { id: "max_players", icon: "🎭", title: "Battle Royale",        desc: "Play with 6 players",                           coins: 100 },
-];
+].filter(a => !(HALT_BLITZ && a.id.startsWith("speed_win")));
 
 // ── STATS MODAL ───────────────────────────────────────────────────────────────
 function recordsHTML() {
@@ -1459,8 +1488,11 @@ function setCellSize(c, r) {
   // Leave room for the theme (reference: Critical Mass keeps ~10% margins and big sky above/below)
   const wire = document.body.classList.contains("board-wire");
   const shortSide = Math.min(window.innerWidth, window.innerHeight);
-  const maxW = shortSide < 720 ? availW * 0.9 : Math.min(availW * 0.9, shortSide * 0.68);
-  const maxH = shortSide < 720 ? availH * 0.82 : Math.min(availH * 0.9, shortSide * 0.68);
+  // Fit-screen boards and 3+ player matches use nearly all the room.
+  const fill = (fitDims === `${c}x${r}` && (mode === "normal" || mode === "timeAttack")) || (players.length >= 3 && mode === "normal");
+  document.body.classList.toggle("board-fill", fill);
+  const maxW = fill ? availW * 0.98 : shortSide < 720 ? availW * 0.9 : Math.min(availW * 0.9, shortSide * 0.68);
+  const maxH = fill ? availH * 0.97 : shortSide < 720 ? availH * 0.82 : Math.min(availH * 0.9, shortSide * 0.68);
   let size = Math.floor(Math.min((maxW - gap * (c - 1)) / c, (maxH - gap * (r - 1)) / r));
   if (!isFinite(size) || size <= 0) size = 40;          // not laid out yet — fallback, refit follows
   size = Math.max(18, Math.min(wire ? 96 : 88, size));
@@ -1920,8 +1952,10 @@ function resetGame() {
     return;
   }
 
-  let [c, r] = (mode === "online" || customLayout) ? [cols, rows] : gridSelect.value.split("x").map(Number);
-  if (!customLayout && mode !== "online") {
+  const fit = mode !== "online" && !customLayout && gridSelect.value === "fit";
+  let [c, r] = (mode === "online" || customLayout) ? [cols, rows] : fit ? fitGrid(players.length) : gridSelect.value.split("x").map(Number);
+  fitDims = fit ? `${c}x${r}` : "";
+  if (!customLayout && mode !== "online" && !fit) {
     cols = c; rows = r;
     const bigger = gridForPlayers(players.length);          // 8 players on 6×6 isn't a game
     if (bigger) {
@@ -2080,7 +2114,7 @@ function handleMove(x, y) {
   if (board[y][x].owner !== -1 && board[y][x].owner !== current) return;
   if (board[y][x].shield > 0 && current !== BOSS_ENEMY) { postInfoMsg("🛡 Shielded: blast it from a cell next to it", "#7fd8ff", 1800); return; }
   if (onboarding && (x !== 0 || y !== 0)) { markTarget(cellBox(0, 0)); return; }
-  clearThreatMarks();
+  clearThreatMarks(); clearAiMark();
   if (onlineActive()) {                          // 🧪 vpvp: taps go to the room, moves apply from the channel
     if (current !== onlineMySlot()) return;
     onlineSendMove(x, y);
@@ -2160,7 +2194,7 @@ async function makeMove(x, y) {
   firstMove[current] = true;
   const byAI = playerTypes[current]?.type === "ai" && !isReplaying;
   const mover = current;
-  if (byAI) { markAiMove(cellBox(x, y)); logAiMove(mover, x, y); }
+  if (byAI) { markAiMove(() => cellBox(x, y), players[mover]?.color); logAiMove(mover, x, y); }
 
   // Film the board from the moment the orb lands. stopClip() throws the footage
   // away unless the chain turns out to be worth keeping.
@@ -2649,6 +2683,7 @@ function resumeMatch() {
   document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("selected", c.dataset.mode === mode));
   sagaCurrentLevel = s.sagaCurrentLevel; isDailyMode = !!s.isDailyMode; sagaConsecutiveFails = s.sagaConsecutiveFails || 0;
   if (s.gridValue && gridSelect) gridSelect.value = s.gridValue;
+  fitDims = s.gridValue === "fit" ? `${s.cols}x${s.rows}` : "";
   rows = s.rows; cols = s.cols;
   players = s.players; playerTypes = s.playerTypes;
   board = s.board; current = s.current; movesMade = s.movesMade; playerMoves = s.playerMoves || 0;
