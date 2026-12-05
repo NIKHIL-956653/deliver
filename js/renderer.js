@@ -391,7 +391,7 @@ export class GPUBoard {
 
     const setOrb = (o, scale, px) => {
       o.wrap.visible = true;
-      o.wrap.x = px;
+      o.wrap.x = px; o.wrap.y = 0; o.baseX = px;
       const sk = this.skin && this.skin.mode === "orb" ? this.skin : null;
       o.s.texture = sk ? sk.base : this.tex.orb;
       o.s.width = o.s.height = this.size * scale * oS;
@@ -721,6 +721,9 @@ export class GPUBoard {
     this._tickParticles(dt);
     this._tickFliers(dt);
     const low = window.__gfxTier === "low";
+    if (!(this._rmN = ((this._rmN || 0) + 1) % 30)) this._rm = document.body.classList.contains("reduce-motion");
+    const float = !this._rm;                    // cheap (two sprite positions), so every graphics tier gets it
+    const counter = this.skin && this.skin.mode === "counter";
     for (const c of this.cells) {
       if (!c) continue;
       if (c.popT > 0) { c.popT = Math.max(0, c.popT - dt * 0.12 * (window.__blastTime || 1)); c.root.scale.set(1 + 0.14 * Math.sin(Math.PI * (1 - c.popT))); }
@@ -731,6 +734,23 @@ export class GPUBoard {
         const u = 1 - c.landT;
         c.content.scale.set(1 + 0.22 * Math.sin(Math.PI * u) * (1 - u * 0.4));
       } else if (c.content.scale.x !== 1) c.content.scale.set(1);
+      // Orbs float inside their cell: one drifts in a slow loop, two cross each
+      // other along the diagonals (an X), quicker when the cell is one from bursting.
+      if (float && c.parts && c.state.count > 0 && c.state.count < 3 && !counter && c.parts.o1.wrap.visible) {
+        const P = c.parts, ph = this.t * (c.state.critical ? 0.085 : 0.045) + c.x * 1.7 + c.y * 2.3;
+        if (c.state.count === 2) {
+          const a = this.size * 0.25, s1 = Math.sin(ph), s2 = Math.cos(ph);
+          P.o1.wrap.position.set(a * s1, a * s1);
+          P.o2.wrap.position.set(-a * s2, a * s2);
+        } else {
+          const a = this.size * 0.09;
+          P.o1.wrap.position.set(a * Math.sin(ph), a * Math.sin(ph * 1.6 + 1));
+        }
+        c.floated = true;
+      } else if (c.floated) {
+        c.floated = false;
+        if (c.parts) for (const o of [c.parts.o1, c.parts.o2]) o.wrap.position.set(o.baseX || 0, 0);
+      }
       if (!low && c.state.count >= 3 && c.spark) {
         c.spark.alpha = 0.55 + 0.45 * Math.sin(this.t * 0.55 + c.x);
         if (window.__gfxTier === "high") c.content.rotation = 0.02 * Math.sin(this.t * 0.5 + c.y);

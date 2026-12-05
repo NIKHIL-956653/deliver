@@ -2,14 +2,14 @@
  * Bump CACHE_VERSION on every release: old caches are deleted on activate.
  * Strategy: same-origin GET → cache first, refresh in background (stale-while-revalidate).
  * Cross-origin (leaderboard API, analytics) → network only, never cached. */
-const CACHE_VERSION = "ncr-v32";
+const CACHE_VERSION = "ncr-v33";
 const SHELL = [
   "./", "./index.html", "./style.css", "./manifest.json",
   "./js/game.js", "./js/board.js", "./js/ai.js", "./js/ai.worker.js", "./js/fx.js", "./js/sound.js",
   "./js/storage.js", "./js/levels.js", "./js/player.js", "./js/matrix.js", "./js/magma.js",
   "./js/premium.js", "./js/haptics.js", "./js/analytics.js", "./js/leaderboard.js", "./js/leaderboard-config.js",
   "./js/renderer.js", "./js/online.js", "./js/sharecard.js", "./js/boardeditor.js",
-  "./js/clip.js", "./js/build-flags.js", "./js/native.js", "./js/notify.js", "./js/ambient.js", "./js/orbskins.js", "./js/puzzles.js", "./js/movemark.js", "./js/review.js", "./js/records.js", "./js/goals.js", "./js/boss.js", "./js/seasons.js", "./js/ghost.js", "./js/celebrate.js",
+  "./js/clip.js", "./js/build-flags.js", "./js/native.js", "./js/notify.js", "./js/ambient.js", "./js/orbskins.js", "./js/puzzles.js", "./js/movemark.js", "./js/review.js", "./js/records.js", "./js/goals.js", "./js/boss.js", "./js/seasons.js", "./js/ghost.js", "./js/celebrate.js", "./js/colorwheel.js",
   "./sounds/click.mp3", "./sounds/explode.mp3", "./sounds/win.mp3",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png", "./icons/apple-touch-icon.png",
 ];

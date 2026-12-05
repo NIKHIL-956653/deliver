@@ -3,16 +3,13 @@
 // One fixed overlay above whichever board is live (GPU canvas or Classic DOM),
 // so both renderers get the same marker with no renderer code.
 //
-//   aiMove   — a target reticle on the cell the AI just played: a ring plus four
-//              corner brackets, drawn white over a dark outline. It reads by SHAPE,
-//              not by colour, so it works for colour-blind players and on every
-//              theme. Pulses for ~2.6 s, then fades (the board's own gold last-move
-//              border stays as the permanent marker).
+//   aiMove   — a bold outline in the AI's colour around the cell it just played
+//              (white line outside it), kept until the next move.
 //   threats  — after the AI's move settles, the AI's cells that are now one orb
 //              from bursting next to one of your cells get a dashed square with a
 //              "!" for ~1.8 s: "these are about to chain".
 //
-// Reduce motion (Settings → Game, or the phone's own setting): the reticle is
+// Reduce motion (Settings → Game, or the phone's own setting): markers are
 // drawn still, with no pulse or scale.
 
 const KEY = "neon_reduce_motion";
@@ -40,7 +37,7 @@ function getLayer() {
 }
 
 export function clearThreatMarks() { layer?.querySelectorAll(".mm-threat").forEach(e => e.remove()); }
-export function clearMoveMarks() { if (layer) layer.textContent = ""; }
+export function clearMoveMarks() { clearInterval(aiTimer); if (layer) layer.textContent = ""; }
 
 // box = [centreX, centreY, cellSize] in viewport px
 function place(el, [cx, cy, size], scale = 1) {
@@ -56,14 +53,23 @@ function addTimed(el, ms) {
   setTimeout(() => el.remove(), ms);
 }
 
-export function markAiMove(box) {
+// The AI's last move: a bold outline in the AI's own colour around the cell it
+// played, with a thin white line outside so it also reads on a same-colour cell.
+// It stays until the next move (clearAiMark) or the next AI move.
+let aiTimer = 0;
+export function clearAiMark() { clearInterval(aiTimer); layer?.querySelectorAll(".mm-outline").forEach(e => e.remove()); }
+// getBox: () => [cx, cy, size]. Asked again while the outline is up, because the
+// board can shift a little after the move (move log line, trophy banner, resize).
+export function markAiMove(getBox, color) {
+  const box = getBox();
   if (!box) return;
-  for (const old of getLayer().querySelectorAll(".mm-reticle")) old.remove();
+  clearAiMark();
   const el = document.createElement("div");
-  el.className = "mm-reticle";
-  el.innerHTML = '<i class="mm-ring"></i><b class="tl"></b><b class="tr"></b><b class="bl"></b><b class="br"></b>';
-  place(el, box, 1.18);
-  addTimed(el, 2600);
+  el.className = "mm-outline";
+  el.style.setProperty("--mm-col", color || "#ffd700");
+  place(el, box, 1.06);
+  getLayer().appendChild(el);
+  aiTimer = setInterval(() => { const b = el.isConnected && getBox(); if (b) place(el, b, 1.06); else clearAiMark(); }, 200);
 }
 
 // sticky = "Show AI threats" setting: outlines stay until the player's next move.

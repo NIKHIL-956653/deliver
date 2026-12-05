@@ -20,7 +20,7 @@ export const DAILY_POOL = [
   { id: "chain5",  text: "Set off a ×5 chain or bigger",      ev: "chain",  need: 1, min: 5 },
   { id: "daily",   text: "Finish today's Daily Challenge",    ev: "daily",  need: 1 },
   { id: "star3",   text: "Earn 3 stars on a Saga level",      ev: "stars",  need: 1, min: 3 },
-  { id: "puzzle",  text: "Solve a puzzle",                    ev: "puzzle", need: 1 },
+  { id: "puzzle",  text: "Clear a Survival round",            ev: "survival", need: 1 },   // id kept: Puzzle Mode is halted
   { id: "gradeA",  text: "Get grade A or better (1350+)",     ev: "score",  need: 1, min: 1350 },
 ];
 export const WEEKLY_POOL = [

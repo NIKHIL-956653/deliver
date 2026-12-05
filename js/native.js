@@ -26,6 +26,7 @@
   var App = cap.Plugins && cap.Plugins.App;
   if (!App) return;
   var closers = [
+    ["colorWheelOverlay", null],                   // colour wheel: back just closes it
     ["achievementModal", "closeAchievementBtn"],   // can open on top of Stats
     ["statsModal", "closeStatsBtn"],
     ["leaderboardModal", "closeLeaderboardBtn"],
