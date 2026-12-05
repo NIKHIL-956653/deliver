@@ -43,7 +43,7 @@ function billing() { return window.NeonBilling || mockBilling; }
 // Premium defaults to ON so every theme/skin is open while testing.
 // BEFORE RELEASE: flip TESTING_DEFAULT_PREMIUM to false (locks return; the dev
 // toggle in Settings → Game still works for QA).
-const TESTING_DEFAULT_PREMIUM = true;
+const TESTING_DEFAULT_PREMIUM = false;
 // Android app, first (free) release: no billing yet, so EVERY theme and skin is
 // open for everyone, on purpose. Nothing (not even an old test toggle saved in
 // localStorage) can lock them. Remove when real Play Billing arrives.

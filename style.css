@@ -2570,3 +2570,9 @@ body.reduce-motion .bm-shield, body.reduce-motion .bm-gem { animation: none; }
 .lc-actions { flex-wrap: wrap; }
 .lc-actions .modal-btn { flex: 1 1 auto; white-space: nowrap; }
 .lc-actions #lcNext { flex: 1.6 1 auto; }
+
+/* ── QA round 2 ──────────────────────────────────────────────────────────── */
+/* Puzzle bar covered the puzzle title on phones with no notch: it now sits in the
+   page flow, under the title, instead of floating at a fixed height. */
+#gameView > .puzzle-hud { position: static; transform: none; align-self: center; flex-shrink: 0; margin: 2px 0 6px; top: auto; left: auto; }
+#puzzleRetryBtn { min-height: 44px; min-width: 76px; padding: 8px 16px; font-size: 0.8rem; }

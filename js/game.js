@@ -3833,13 +3833,15 @@ function showLevelSelect() {
     const btn = document.createElement("button");
     btn.className = "level-card";
 
-    const isCompleted = i < saved;
-    const isCurrent   = i === saved;
+    // Completed = actually won (it has stars). A level below your progress that you
+    // never played, or skipped, stays open with a ▶ instead of a ✓.
+    const isCompleted = (allStars[level.id] || 0) > 0;
+    const isCurrent   = i === saved && !isCompleted;
     const isLocked    = BUILD.lockLevels ? i > saved : false;   // Play build locks; web + tester builds open every level
 
     if (isCompleted)    btn.classList.add("completed");
     else if (isCurrent) btn.classList.add("current");
-    else                btn.classList.add("locked");
+    else if (i > saved) btn.classList.add("locked");
 
     btn.disabled = isLocked;
     if (level.isBoss) btn.classList.add("boss");
