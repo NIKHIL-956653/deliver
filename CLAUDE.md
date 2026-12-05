@@ -47,7 +47,8 @@ game.js  (main orchestrator — controls all game flow)
 ├── goals.js              — daily objectives, weekly challenge, mastery ranks
 ├── boss.js               — Saga boss mechanics: regenerating core + shield layers, overlay markers
 ├── seasons.js            — seasonal packs: 5 shaped boards vs AI per season, progress
-└── ghost.js              — ghost challenges: best run per saga level, NCG1 share codes
+├── ghost.js              — ghost challenges: best run per saga level, NCG1 share codes
+└── celebrate.js          — win celebrations: one of five at random (stars, confetti, fireworks, shockwave, ribbons)
 ```
 
 **Core game rules:**
