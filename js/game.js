@@ -1130,6 +1130,8 @@ function updateMenuHints() {
 // Modes that are switched off for now. Their code stays; flip to false to bring one back.
 const HALT_PUZZLE = true;   // Puzzle Mode: to be redesigned
 const HALT_BLITZ = true;    // Blitz / Time Attack (120 s)
+const HALT_SEASONS = true;  // Seasonal Pack (Winter Pack etc.): menu button removed from index.html
+// Chain Lab is off too: its menu button (#labBtn) was removed from index.html, startLab() is unreachable.
 document.body.classList.toggle("halt-puzzle", HALT_PUZZLE);
 document.body.classList.toggle("halt-blitz", HALT_BLITZ);
 initColorWheel();
@@ -1200,7 +1202,7 @@ const ALL_ACHIEVEMENTS = [
   // ── BOARD SPECIAL ──────────────────────────────────────────────────────
   { id: "big_board",   icon: "🗺️", title: "Big Brain",           desc: "Win a game on a 9×9 grid",                     coins: 100 },
   { id: "max_players", icon: "🎭", title: "Battle Royale",        desc: "Play with 6 players",                           coins: 100 },
-].filter(a => !(HALT_BLITZ && a.id.startsWith("speed_win")));
+].filter(a => !(HALT_BLITZ && a.id.startsWith("speed_win")) && !(HALT_SEASONS && a.id === "season_champ"));
 
 // ── STATS MODAL ───────────────────────────────────────────────────────────────
 function recordsHTML() {
