@@ -28,11 +28,11 @@ jobs:
       VERSION_CODE: ${{ github.run_number }}
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
       # AdMob IDs: add ADMOB_APP_ID, ADMOB_INTERSTITIAL_ID and ADMOB_REWARDED_ID under Settings -> Secrets and variables -> Actions
-      # (as Secrets or as Variables) to override. The app ID and interstitial unit below are THRETRIX's real ones
-      # (not secret: they ship inside the app). Rewarded ads use Google's TEST unit until ADMOB_REWARDED_ID is set.
+      # (as Secrets or as Variables) to override. The app ID and the two ad units below are THRETRIX's real ones
+      # (not secret: they ship inside the app).
       ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || vars.ADMOB_APP_ID || 'ca-app-pub-8911377491607979~3930720617' }}
       ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID || vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-8911377491607979/3420805917' }}
-      ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID || vars.ADMOB_REWARDED_ID }}
+      ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID || vars.ADMOB_REWARDED_ID || 'ca-app-pub-8911377491607979/1325125619' }}
     steps:
       - uses: actions/checkout@v5
 
