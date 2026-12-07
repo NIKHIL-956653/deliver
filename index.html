@@ -194,6 +194,11 @@
           <div class="sidebar-header">HAPTICS</div>
           <button id="hapticsToggle" class="matrix-btn active" type="button">HAPTICS: ON</button>
         </div>
+        <div class="ss-section" id="cloudSection" style="display:none">
+          <div class="sidebar-header">CLOUD SAVE</div>
+          <button id="cloudBtn" class="matrix-btn" type="button">SIGN IN TO SAVE PROGRESS</button>
+          <div class="ss-note" id="cloudNote">Optional. Sign in with Google Play Games to keep your levels, stars, coins and trophies when you change or reset your phone.</div>
+        </div>
         <div class="ss-section" id="adPrivacySection" style="display:none">
           <div class="sidebar-header">ADS PRIVACY</div>
           <button id="adPrivacyBtn" class="matrix-btn" type="button">PRIVACY CHOICES</button>
@@ -267,6 +272,8 @@
           <span class="pc-stat"><b id="msWins">0</b><i>AI WINS</i></span>
           <span class="pc-stat"><b id="msStars" class="c-gold">0</b><i>STARS</i></span>
         </button>
+        <button id="cloudSignInBtn" class="cloud-row" type="button" style="display:none">☁ Sign in to save progress</button>
+        <div id="cloudStatus" class="cloud-row cloud-ok" style="display:none"></div>
         <div id="streakDisplay" class="streak-display" style="display:none"></div>
         <div id="winStreakMenu" class="win-streak-menu" style="display:none;"></div>
       </section>

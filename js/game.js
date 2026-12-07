@@ -48,6 +48,7 @@ import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings,
 import { initMagma, drawMagma, stopMagma, magmaSettings as lavaRainSettings } from "./magma.js";
 import { startAmbient, stopAmbient, triggerLightning } from "./ambient.js";
 import { ORB_SKIN_DEFS } from "./orbskins.js";
+import { initCloudSave, cloudSignIn, cloudSaveNow, cloudState } from "./cloudsave.js";
 
 const $ = s => document.querySelector(s);
 const boardEl = $("#board");
@@ -1140,6 +1141,27 @@ initAds().then(() => {                              // Play app only; no-op else
   if (sec && adsPrivacyOptionsRequired()) sec.style.display = "";
 });
 document.getElementById("adPrivacyBtn")?.addEventListener("click", () => showAdPrivacyOptions());
+// Cloud save (Play app only): optional Google Play Games sign-in; buttons stay hidden elsewhere.
+function renderCloud(st) {
+  const g = id => document.getElementById(id);
+  const menuBtn = g("cloudSignInBtn"), status = g("cloudStatus"), sec = g("cloudSection"), btn = g("cloudBtn"), note = g("cloudNote");
+  if (!menuBtn || !sec) return;
+  sec.style.display = st.available ? "" : "none";
+  menuBtn.style.display = st.available && !st.signedIn ? "" : "none";
+  status.style.display = st.available && st.signedIn ? "" : "none";
+  if (!st.available) return;
+  if (st.signedIn) {
+    status.textContent = "☁ Progress saved" + (st.name ? " · " + st.name : "");
+    btn.textContent = "SAVE NOW";
+    note.textContent = "Signed in" + (st.name ? " as " + st.name : "") + ". Progress saves by itself to your Google account. To sign out or delete the saved data, use the Play Games app.";
+  } else {
+    btn.textContent = "SIGN IN TO SAVE PROGRESS";
+    note.textContent = "Optional. Sign in with Google Play Games to keep your levels, stars, coins and trophies when you change or reset your phone.";
+  }
+}
+initCloudSave(renderCloud);
+document.getElementById("cloudSignInBtn")?.addEventListener("click", () => cloudSignIn());
+document.getElementById("cloudBtn")?.addEventListener("click", () => cloudState().signedIn ? cloudSaveNow() : cloudSignIn());
 const ALL_ACHIEVEMENTS = [
   // ── VICTORIES ────────────────────────────────────────────────────────────
   { id: "first_win",    icon: "🏆", title: "First Victory!",       desc: "Win your very first game",                     coins: 10  },
