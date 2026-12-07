@@ -698,6 +698,7 @@ export class GPUBoard {
     for (const c of this.cells) if (c) c.root.alpha = (c === this.hintCell) ? 1 : 0.25;
   }
   clearHint() {
+    if (this.hintCell && this.hintCell.root.destroyed) this.hintCell = null;   // board was rebuilt while a hint was showing
     if (this.hintCell) {
       this.hintCell.root.scale.set(1);
       this.hintCell.lastMv.visible = (this.hintCell === this.lastMoveCell);
@@ -759,6 +760,7 @@ export class GPUBoard {
         c.glow.alpha = 0.3 + 0.15 * Math.sin(this.t * 0.1 + (c.x + c.y));
       }
     }
+    if (this.hintCell && this.hintCell.root.destroyed) this.hintCell = null;
     if (this.hintCell) {
       const k = 1 + 0.1 * Math.sin(this.t * 0.25);
       this.hintCell.root.scale.set(k);

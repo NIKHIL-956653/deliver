@@ -18,7 +18,7 @@ import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme
          saveReplay, getReplays, deleteReplay } from "./storage.js";
 import { SAGA_LEVELS, TEST_LEVEL_COUNT } from "./levels.js";
 import { initColorWheel } from "./colorwheel.js";
-import { initAds, adBreak, adsEnabled, adsPrivacyOptionsRequired, showAdPrivacyOptions } from "./ads.js";
+import { initAds, adBreak, adsEnabled, adsPrivacyOptionsRequired, showAdPrivacyOptions, showRewarded, rewardsLeft } from "./ads.js";
 import { PUZZLES } from "./puzzles.js";
 import { haptic, hapticsEnabled, setHaptics, hapticsSupported } from "./haptics.js";
 import { track, reportError, timer as trackTimer } from "./analytics.js";
@@ -42,7 +42,7 @@ import { initOnline, onlineActive, onlineMySlot, onlineSendMove, onlineLeave, on
 window.neonTrack = track;
 import { isPremium, onEntitlementChange, refreshEntitlement, purchasePremium, restorePurchases,
          getOfferings, isMockBilling, setMockPremium, getOwnedSkins, addOwnedSkin,
-         canUseTheme, canUseOrbSkin, canUseBlastSkin, PREMIUM_BENEFITS } from "./premium.js";
+         canUseTheme, canUseOrbSkin, canUseBlastSkin, PREMIUM_BENEFITS, COIN_SKINS } from "./premium.js";
 import { submitScore, fetchLeaderboard, LEADERBOARD_ENABLED } from "./leaderboard.js";
 import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings, setMatrixGlow } from "./matrix.js";
 import { initMagma, drawMagma, stopMagma, magmaSettings as lavaRainSettings } from "./magma.js";
@@ -132,7 +132,8 @@ function init() {
   });
 
   $("#hintBtn")?.addEventListener("click", useHint);
-  $("#watchAdBtn")?.addEventListener("click", playFakeAd);
+  $("#watchAdBtn")?.addEventListener("click", watchHintAd);
+  document.querySelectorAll(".ad-coins-btn").forEach(b => b.addEventListener("click", watchCoinAd));
   $("#closeAdBtn")?.addEventListener("click", () => {
     document.getElementById("adModal").style.display = "none";
   });
@@ -971,6 +972,7 @@ function updateXPBar() {
 }
 
 function updateCoinDisplay() {
+  syncAdCoinButtons();
   const el = document.getElementById("coinDisplay");
   if (el) el.textContent = `${getCoins()}`;
 
@@ -1133,6 +1135,7 @@ document.body.classList.toggle("halt-puzzle", HALT_PUZZLE);
 document.body.classList.toggle("halt-blitz", HALT_BLITZ);
 initColorWheel();
 initAds().then(() => {                              // Play app only; no-op elsewhere
+  syncAdCoinButtons();
   const sec = document.getElementById("adPrivacySection");
   if (sec && adsPrivacyOptionsRequired()) sec.style.display = "";
 });
@@ -1380,7 +1383,7 @@ function openAchievementModal() {
 const SKINS = ORB_SKIN_DEFS;
 
 function applySkin(skinId) {
-  if (!canUseOrbSkin(skinId)) { openPaywall("skin", skinId); return; }
+  if (!canUseOrbSkin(skinId)) { if (!COIN_SKINS) openPaywall("skin", skinId); return; }
   document.body.classList.remove(...SKINS.map(s => s.id).filter(id => id !== "default"));
   if (skinId && skinId !== "default") document.body.classList.add(skinId);
   saveSkin(skinId);
@@ -1394,7 +1397,7 @@ function renderSkinSelector() {
   if (!container) return;
   const currentSkin = getSavedSkin();
   const coins = getCoins();
-  const prem = isPremium();
+  const prem = isPremium() && !COIN_SKINS;          // Play build: skins are bought with coins
   container.innerHTML = "";
   SKINS.forEach(s => {
     const owned = s.coinPrice === 0 || prem || getOwnedSkins().includes(s.id);
@@ -1417,8 +1420,11 @@ function renderSkinSelector() {
       });
     } else {
       btn.className = "skin-btn locked";
-      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}<br><span class="skin-tag">🪙 ${s.coinPrice} or ★</span>`;
-      btn.addEventListener("click", () => openPaywall("skin", s.id));
+      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}<br><span class="skin-tag">🪙 ${s.coinPrice}${COIN_SKINS ? "" : " or ★"}</span>`;
+      btn.addEventListener("click", () => {
+        if (!COIN_SKINS) { openPaywall("skin", s.id); return; }
+        postInfoMsg(`🪙 ${s.coinPrice - coins} more coins needed for ${s.label}`, "#ffd700", 2600);
+      });
     }
     container.appendChild(btn);
   });
@@ -3358,6 +3364,7 @@ function useHint() {
   if (!playing || resolving || hintJob || isReplaying) return;
   if (playerTypes[current]?.type !== "human") return;          // never during the AI's turn
   if (hintsRemaining <= 0) {
+    syncAdModal();
     document.getElementById("adModal").style.display = "flex";
     return;
   }
@@ -3415,6 +3422,52 @@ function showHint(best) {
   window.__hintTimer = setTimeout(clearHintSpotlight, 5000);
 
   postInfoMsg(`💡 Hint\nThis move ${reason}`, "#88aaff", 4000);
+}
+
+// ── REWARDED ADS (Play app) ──────────────────────────────────────────────────
+// Hints: out of hints -> "Watch ad: +3 hints". Coins: "📺 +50" in the menu and in
+// Settings above the orb skins. Daily caps live in js/ads.js (REWARD_CAPS).
+const AD_COINS = 50;
+let rewardBusy = false;
+function syncAdModal() {
+  const w = document.getElementById("watchAdBtn");
+  if (!w || !adsEnabled()) return;
+  const left = rewardsLeft("hints");
+  w.textContent = left > 0 ? "📺 Watch ad: +3 hints" : "No more hint ads today";
+  w.disabled = left <= 0;
+}
+async function watchHintAd() {
+  if (!adsEnabled()) { playFakeAd(); return; }             // website / tester app: as before
+  if (rewardBusy || rewardsLeft("hints") <= 0) return;
+  rewardBusy = true;
+  const r = await showRewarded("hints");
+  rewardBusy = false;
+  if (r === "rewarded") { playFakeAd(); postInfoMsg("💡 +3 hints", "#ffd700", 2000); return; }
+  document.getElementById("adModal").style.display = "none";
+  if (r === "unavailable") {                               // offline or no ad: never leave the player stuck
+    hintsRemaining += 1; updateHintCount();
+    postInfoMsg("No ad available right now.\nHere is 1 free hint.", "#88aaff", 2800);
+  }
+}
+function syncAdCoinButtons() {
+  const on = adsEnabled(), left = on ? rewardsLeft("coins") : 0;
+  document.querySelectorAll(".ad-coins-btn").forEach(b => {
+    b.style.display = on ? "" : "none";
+    b.disabled = left <= 0;
+    b.textContent = left > 0 ? (b.dataset.long ? `📺 Watch ad: +${AD_COINS} 🪙 (${left} left today)` : `📺 +${AD_COINS}`) : (b.dataset.long ? "No more coin ads today" : "📺 Done");
+  });
+}
+async function watchCoinAd() {
+  if (!adsEnabled() || rewardBusy || rewardsLeft("coins") <= 0) return;
+  rewardBusy = true;
+  const r = await showRewarded("coins");
+  rewardBusy = false;
+  if (r === "rewarded") {
+    addCoins(AD_COINS); track("rewarded_ad_complete", { placement: "coins" });
+    updateCoinDisplay(); renderSkinSelector();
+    postInfoMsg(`🪙 +${AD_COINS} coins`, "#ffd700", 2200);
+  } else if (r === "unavailable") postInfoMsg("No ad available right now. Try again in a minute.", "#88aaff", 2600);
+  syncAdCoinButtons();
 }
 
 function playFakeAd() {
