@@ -2622,3 +2622,9 @@ body:not(.gfx-low):not(.reduce-motion) .cell.critical .pair-improved .orb.two-or
 /* Fit-screen / 3+ player boards: less padding around the board */
 body.board-fill .board-container { padding-top: 2px; padding-bottom: calc(40px + var(--sab, 0px)); }
 body.board-fill .floating-btn { left: 6px; bottom: calc(4px + var(--sab, 0px)); width: 32px; height: 32px; font-size: .8rem; }
+
+/* ── Cloud save (Play app): sign-in row on the profile card + toast ───────── */
+.cloud-row { display: block; width: 100%; margin-top: 10px; padding: 10px 12px; min-height: 44px; border-radius: 12px; border: 1px solid var(--primary, #47f2ff); background: rgba(71,242,255,0.08); color: var(--primary, #47f2ff); font: inherit; font-size: 0.9rem; font-weight: 700; letter-spacing: 0.02em; text-align: center; cursor: pointer; }
+.cloud-row.cloud-ok { min-height: 0; padding: 4px 0 0; border: 0; background: none; color: #7d8a9a; font-size: 0.78rem; font-weight: 500; cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); max-width: 86vw; padding: 10px 16px; border-radius: 12px; background: rgba(10,14,22,0.95); border: 1px solid var(--primary, #47f2ff); color: #fff; font-size: 0.9rem; text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 10050; }
+.cloud-toast.show { opacity: 1; transform: translate(-50%, 0); }

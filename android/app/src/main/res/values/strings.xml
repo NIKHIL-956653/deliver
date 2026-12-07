@@ -4,4 +4,7 @@
     <string name="title_activity_main">Neon Chain Reaction</string>
     <string name="package_name">com.thretrix.chainreaction</string>
     <string name="custom_url_scheme">com.thretrix.chainreaction</string>
+    <!-- Google Play Games project ID: Play Console > Play Games Services > Configuration > "Project ID".
+         "0" means not set up: sign-in and cloud save stay hidden in the app. -->
+    <string name="game_services_project_id" translatable="false">0</string>
 </resources>
