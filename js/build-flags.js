@@ -8,5 +8,6 @@ window.NEON_BUILD = {
   lockLevels: false,   // website keeps every level open (as before)
   noAds: false,        // website keeps the placeholder ad / premium screens
   tester: false,
+  ads: false,          // real AdMob interstitials: Play build only
   hideTestLevels: false, // true only in the Play build: drops the five "Test" saga levels
 };

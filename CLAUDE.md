@@ -48,6 +48,7 @@ game.js  (main orchestrator — controls all game flow)
 ├── boss.js               — Saga boss mechanics: regenerating core + shield layers, overlay markers
 ├── seasons.js            — seasonal packs: 5 shaped boards vs AI per season, progress
 ├── ghost.js              — ghost challenges: best run per saga level, NCG1 share codes
+├── ads.js                — AdMob interstitials at breaks between games (Play app only; no-op elsewhere)
 ├── colorwheel.js         — colour wheel that replaces the system picker for every colour input
 └── celebrate.js          — win celebrations: one of five at random (stars, confetti, fireworks, shockwave, ribbons)
 ```
@@ -83,6 +84,7 @@ Capacitor 9 wraps the same web files. `npm run build:web` copies them into `www/
 
 - Flavors: `play` (Play Store: levels unlock in order, 3 hints, no ad/premium UI) and `friends` (tester app; Gradle forbids flavor names starting with "test") (`.tester` suffix, every level open). Each flavor overrides `js/build-flags.js` from `android/app/src/<play|friends>/assets/public/js/`. The website's copy keeps everything open.
 - The `play` flavor also sets `hideTestLevels`, which drops the five "Test" saga levels (ids 901-905). Puzzle Mode and Blitz are switched off by `HALT_PUZZLE` / `HALT_BLITZ` in `js/game.js` (code kept). The Seasonal Pack and Chain Lab are off as well: their menu buttons were removed from `index.html` (code kept, `HALT_SEASONS` hides the season trophy).
+- Ads: the `play` flavor sets `ads: true`. `js/ads.js` shows AdMob interstitials (`@capacitor-community/admob`) only between games, with a frequency cap and Google's consent form. IDs come from the `ADMOB_APP_ID` and `ADMOB_INTERSTITIAL_ID` Actions secrets or variables; without them the build uses Google's test IDs. The `friends` flavor has no ads.
 - `js/native.js` runs only inside the app: Android back button, hides the PWA install button, relabels the placeholder ad buttons.
 - Builds run in GitHub Actions (`.github/workflows/android.yml`); signing uses the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` secrets. versionCode = workflow run number; versionName = `package.json` version.
 - App icons/splash: source images in `assets/`, regenerate with `npx capacitor-assets generate --android`.

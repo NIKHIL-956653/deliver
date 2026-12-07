@@ -27,6 +27,10 @@ jobs:
     env:
       VERSION_CODE: ${{ github.run_number }}
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      # AdMob IDs: add ADMOB_APP_ID and ADMOB_INTERSTITIAL_ID under Settings -> Secrets and variables -> Actions
+      # (as Secrets or as Variables). While they are missing the app uses Google's TEST ads.
+      ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || vars.ADMOB_APP_ID }}
+      ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID || vars.ADMOB_INTERSTITIAL_ID }}
     steps:
       - uses: actions/checkout@v5
 
@@ -46,6 +50,15 @@ jobs:
           npm ci
           npm run build:web
           npx cap sync android
+          # Put the real interstitial ad unit into the Play build's flags (only when both IDs are set)
+          if [ -n "$ADMOB_APP_ID" ] && [ -n "$ADMOB_INTERSTITIAL_ID" ]; then
+            case "$ADMOB_APP_ID$ADMOB_INTERSTITIAL_ID" in *[!A-Za-z0-9~/-]*) echo "AdMob IDs contain unexpected characters"; exit 1;; esac
+            sed -i "s#adUnit: \"\"#adUnit: \"$ADMOB_INTERSTITIAL_ID\"#" android/app/src/play/assets/public/js/build-flags.js
+            echo "AdMob: real IDs set"
+          else
+            unset ADMOB_APP_ID; echo "ADMOB_APP_ID=" >> "$GITHUB_ENV"
+            echo "AdMob: TEST ads (IDs not set)"
+          fi
           echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
 
       - name: Signed release build (.aab + .apk)
@@ -87,6 +100,8 @@ jobs:
         run: |
           unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'target: "play", lockLevels: true'
           unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'target: "tester", lockLevels: false'
+          unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'
+          if unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'; then echo 'tester app must not have ads'; exit 1; fi
           echo "play = levels lock in order; TESTER = every level open"
 
       - name: Check the Play files are signed with the upload key
