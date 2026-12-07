@@ -18,6 +18,7 @@ import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme
          saveReplay, getReplays, deleteReplay } from "./storage.js";
 import { SAGA_LEVELS, TEST_LEVEL_COUNT } from "./levels.js";
 import { initColorWheel } from "./colorwheel.js";
+import { initAds, adBreak, adsEnabled, adsPrivacyOptionsRequired, showAdPrivacyOptions } from "./ads.js";
 import { PUZZLES } from "./puzzles.js";
 import { haptic, hapticsEnabled, setHaptics, hapticsSupported } from "./haptics.js";
 import { track, reportError, timer as trackTimer } from "./analytics.js";
@@ -162,15 +163,15 @@ function init() {
   document.getElementById("lcNext")?.addEventListener("click", () => {
     hideLevelComplete();
     sagaCurrentLevel = Math.min(sagaCurrentLevel + 1, SAGA_LEVELS.length - 1);
-    resetGame();
+    adBreak(() => resetGame());
   });
-  document.getElementById("lcRetry")?.addEventListener("click", () => { hideLevelComplete(); resetGame(); });
+  document.getElementById("lcRetry")?.addEventListener("click", () => { hideLevelComplete(); adBreak(() => resetGame()); });
   document.getElementById("lcMenu")?.addEventListener("click", () => { hideLevelComplete(); backToMenu(); });
 
   document.getElementById("modalNextBtn")?.addEventListener("click", () => {
     sagaCurrentLevel = Math.min(sagaCurrentLevel + 1, SAGA_LEVELS.length - 1);
     closeModal();
-    resetGame();
+    adBreak(() => resetGame());
   });
 
   modalSkipBtn?.addEventListener("click", () => {
@@ -686,11 +687,7 @@ function startGame() {
     setupPlayers(count);
   }
 
-  if (gameCount % 4 === 0) {
-    showInterstitialAd(() => resetGame());
-    return;
-  }
-  resetGame();
+  startAfterAdBreak();
 }
 
 function backToMenu() {
@@ -1135,6 +1132,11 @@ const HALT_SEASONS = true;  // Seasonal Pack (Winter Pack etc.): menu button rem
 document.body.classList.toggle("halt-puzzle", HALT_PUZZLE);
 document.body.classList.toggle("halt-blitz", HALT_BLITZ);
 initColorWheel();
+initAds().then(() => {                              // Play app only; no-op elsewhere
+  const sec = document.getElementById("adPrivacySection");
+  if (sec && adsPrivacyOptionsRequired()) sec.style.display = "";
+});
+document.getElementById("adPrivacyBtn")?.addEventListener("click", () => showAdPrivacyOptions());
 const ALL_ACHIEVEMENTS = [
   // ── VICTORIES ────────────────────────────────────────────────────────────
   { id: "first_win",    icon: "🏆", title: "First Victory!",       desc: "Win your very first game",                     coins: 10  },
@@ -3944,10 +3946,14 @@ function pickSagaLevel(index) {
   sagaCurrentLevel = index;
   sagaConsecutiveFails = 0;
 
-  if (gameCount % 4 === 0) {
-    showInterstitialAd(() => resetGame());
-    return;
-  }
+  startAfterAdBreak();
+}
+
+// A new game is about to start. App: maybe a real interstitial (js/ads.js decides).
+// Website: the placeholder ad screen every 4th game, as before.
+function startAfterAdBreak() {
+  if (adsEnabled()) { adBreak(() => resetGame()); return; }
+  if (gameCount % 4 === 0) { showInterstitialAd(() => resetGame()); return; }
   resetGame();
 }
 
