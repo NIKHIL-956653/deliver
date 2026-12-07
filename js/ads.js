@@ -13,6 +13,7 @@
 // ADMOB_INTERSTITIAL_ID setting. When it is empty, Google's public TEST ad unit
 // is used, which always shows a "Test Ad" and earns nothing.
 // Consent: Google's own consent form (UMP) is shown first where the law needs it.
+// Rewarded ads (further down): only when the player taps a "watch ad" button.
 // Uses @capacitor-community/admob.
 
 const TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712";   // Google's demo unit
@@ -52,8 +53,55 @@ export async function initAds() {
     canRequest = info.canRequestAds !== false;
     if (!canRequest) return;
     await plugin.initialize();
-    load();
+    load(); loadRewarded();
   } catch { /* ads must never break the game */ }
+}
+
+// ── Rewarded ads (the player chooses to watch one for hints or coins) ────────
+// NEON_BUILD.rewardedUnit comes from ADMOB_REWARDED_ID; empty = Google's test unit.
+const TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917";       // Google's demo unit
+const rewardedId = BUILD.rewardedUnit || TEST_REWARDED;
+export const REWARD_CAPS = { hints: 10, coins: 5 };                   // rewarded ads per day, per kind
+let rwReady = false, rwLoading = false;
+
+async function loadRewarded() {
+  if (!plugin || !canRequest || rwReady || rwLoading) return;
+  rwLoading = true;
+  try { await plugin.prepareRewardVideoAd({ adId: rewardedId, immersiveMode: true }); rwReady = true; }
+  catch { rwReady = false; setTimeout(loadRewarded, 60000); }
+  rwLoading = false;
+}
+
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function rwState() {
+  let s; try { s = JSON.parse(localStorage.getItem("neon_rewarded")) || {}; } catch { s = {}; }
+  if (s.day !== today()) s = { day: today(), hints: 0, coins: 0 };
+  return s;
+}
+/** How many more rewarded ads of this kind ("hints" | "coins") the player may watch today. */
+export function rewardsLeft(kind) { return Math.max(0, REWARD_CAPS[kind] - (rwState()[kind] || 0)); }
+
+/**
+ * Show a rewarded ad. Resolves "rewarded" (watched to the end: give the reward),
+ * "closed" (left early: no reward) or "unavailable" (no ad loaded / offline).
+ */
+export async function showRewarded(kind) {
+  if (!plugin || !canRequest) return "unavailable";
+  if (!rwReady) { loadRewarded(); return "unavailable"; }
+  rwReady = false;
+  let result = "closed";
+  try {
+    const item = await plugin.showRewardVideoAd();
+    if (item) {
+      result = "rewarded";
+      const s = rwState(); s[kind] = (s[kind] || 0) + 1; localStorage.setItem("neon_rewarded", JSON.stringify(s));
+    }
+  } catch (e) {
+    result = /CANCEL/i.test(String(e?.code || e?.message || "")) ? "closed" : "unavailable";
+  }
+  lastShown = Date.now();                    // no interstitial right after a rewarded ad
+  loadRewarded();
+  return result;
 }
 
 /** Call at a break between games. Runs next() right away, or after the ad closes. */

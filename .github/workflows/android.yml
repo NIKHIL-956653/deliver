@@ -27,10 +27,11 @@ jobs:
     env:
       VERSION_CODE: ${{ github.run_number }}
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-      # AdMob IDs: add ADMOB_APP_ID and ADMOB_INTERSTITIAL_ID under Settings -> Secrets and variables -> Actions
+      # AdMob IDs: add ADMOB_APP_ID, ADMOB_INTERSTITIAL_ID and ADMOB_REWARDED_ID under Settings -> Secrets and variables -> Actions
       # (as Secrets or as Variables). While they are missing the app uses Google's TEST ads.
       ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || vars.ADMOB_APP_ID }}
       ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID || vars.ADMOB_INTERSTITIAL_ID }}
+      ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID || vars.ADMOB_REWARDED_ID }}
     steps:
       - uses: actions/checkout@v5
 
@@ -54,6 +55,12 @@ jobs:
           if [ -n "$ADMOB_APP_ID" ] && [ -n "$ADMOB_INTERSTITIAL_ID" ]; then
             case "$ADMOB_APP_ID$ADMOB_INTERSTITIAL_ID" in *[!A-Za-z0-9~/-]*) echo "AdMob IDs contain unexpected characters"; exit 1;; esac
             sed -i "s#adUnit: \"\"#adUnit: \"$ADMOB_INTERSTITIAL_ID\"#" android/app/src/play/assets/public/js/build-flags.js
+            if [ -n "$ADMOB_REWARDED_ID" ]; then
+              case "$ADMOB_REWARDED_ID" in *[!A-Za-z0-9~/-]*) echo "AdMob rewarded ID contains unexpected characters"; exit 1;; esac
+              sed -i "s#rewardedUnit: \"\"#rewardedUnit: \"$ADMOB_REWARDED_ID\"#" android/app/src/play/assets/public/js/build-flags.js
+            else
+              echo "AdMob: rewarded ads still use the TEST unit (ADMOB_REWARDED_ID not set)"
+            fi
             echo "AdMob: real IDs set"
           else
             unset ADMOB_APP_ID; echo "ADMOB_APP_ID=" >> "$GITHUB_ENV"

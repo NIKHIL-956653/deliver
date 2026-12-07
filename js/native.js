@@ -12,7 +12,7 @@
 
   // No real ads yet: reward buttons become plain free rewards.
   if (BUILD.noAds) {
-    var w = $("watchAdBtn"); if (w) w.textContent = "🎁 Get 3 free hints";
+    var w = $("watchAdBtn"); if (w && !BUILD.ads) w.textContent = "🎁 Get 3 free hints";   // with real ads the game labels it
     var s1 = $("sagaSkipBtn"); if (s1) s1.textContent = "⏭ Skip Level";
     var s2 = $("modalSkipBtn"); if (s2) s2.textContent = "⏭ Skip Level";
   }

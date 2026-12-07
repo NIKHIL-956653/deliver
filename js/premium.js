@@ -108,5 +108,7 @@ export function addOwnedSkin(id) {
 
 // ── Gates ─────────────────────────────────────────────────────────────────────
 export function canUseTheme(id)     { return _premium || FREE_THEMES.includes(id || "default"); }
-export function canUseOrbSkin(id)   { return _premium || FREE_ORB_SKINS.includes(id || "default") || getOwnedSkins().includes(id); }
+// Play build (coinSkins): orb skins are bought with coins, never opened by the free-release "premium".
+export const COIN_SKINS = !!(window.NEON_BUILD || {}).coinSkins;
+export function canUseOrbSkin(id)   { return (_premium && !COIN_SKINS) || FREE_ORB_SKINS.includes(id || "default") || getOwnedSkins().includes(id); }
 export function canUseBlastSkin(id) { return _premium || FREE_BLAST_SKINS.includes(id || "default"); }
