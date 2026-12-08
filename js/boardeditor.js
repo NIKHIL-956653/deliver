@@ -270,7 +270,7 @@ function openList() {
       const code = encodeBoard(l);
       window.dispatchEvent(new CustomEvent("ncr:track", { detail: { name: "board_code_copy", props: { cols: l.cols, rows: l.rows } } }));
       try {
-        if (navigator.share) await navigator.share({ text: `My Neon Chain Reaction board "${l.name}". Custom Board → paste this code:\n${code}` });
+        if (navigator.share) await navigator.share({ text: `My Chain Reaction Burst board "${l.name}". Custom Board → paste this code:\n${code}` });
         else { await navigator.clipboard.writeText(code); importMsg("Code copied. Send it to a friend.", true); }
       } catch { importMsg(code, true); }      // no share sheet / clipboard: show it so it can be copied by hand
     };

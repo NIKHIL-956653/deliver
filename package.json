@@ -2,7 +2,7 @@
   "name": "neon-chain-reaction",
   "version": "1.0.0",
   "private": true,
-  "description": "Neon Chain Reaction — web game + Android app (Capacitor)",
+  "description": "Chain Reaction Burst — web game + Android app (Capacitor)",
   "scripts": {
     "build:web": "node scripts/build-web.mjs",
     "sync": "node scripts/build-web.mjs && npx cap sync android"

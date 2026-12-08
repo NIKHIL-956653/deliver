@@ -19,7 +19,7 @@
   // The lag tip points to "the web version"; in the app, just point to the setting.
   var pn = document.querySelector("#perfNote .pn-text span");
   if (pn) pn.innerHTML = "Set <b>Graphics → Low</b> and try the <b>Classic</b> theme for silky-smooth chains.";
-  if (BUILD.tester) document.title = "Chain Reaction (Test)";
+  if (BUILD.tester) document.title = "Chain Burst (Test)";
 
   // Android back button: close whatever is on top, else leave the match, else exit.
   // Order matters: things that open on top of others come first.

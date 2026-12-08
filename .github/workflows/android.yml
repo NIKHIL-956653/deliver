@@ -3,7 +3,7 @@
 # Output (Actions tab -> this run -> "Artifacts" at the bottom):
 #   play-release-aab   -> upload this .aab to Google Play Console
 #   play-release-apk   -> install on your own phone (same as the Play version)
-#   tester-apk         -> send to friends: every level unlocked, installs as "Chain Reaction TEST"
+#   tester-apk         -> send to friends: every level unlocked, installs as "Chain Burst TEST"
 #
 # Signing: if the 4 ANDROID_* secrets exist (Settings -> Secrets and variables -> Actions),
 # builds are signed with your upload key. Without them, only debug APKs are made (for testing).

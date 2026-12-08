@@ -118,11 +118,11 @@ export async function shareClip(clip = currentClip()) {
   if (!clip || !clip.blob) return "none";
   const blob = clip.blob;
   const file = new File([blob], fileName(clip), { type: blob.type });
-  const text = `×${clip.waves} chain in Neon Chain Reaction`;
+  const text = `×${clip.waves} chain in Chain Reaction Burst`;
 
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: "Neon Chain Reaction", text });
+      await navigator.share({ files: [file], title: "Chain Reaction Burst", text });
       return "shared";
     } catch (e) {
       if (e && e.name === "AbortError") return "none";   // player closed the sheet
