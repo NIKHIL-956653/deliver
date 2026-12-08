@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WorkManager (pulled in by the Google Mobile Ads SDK) opens a Room database at app start and finds
+# the generated "WorkDatabase_Impl" class by name. The shrinker removed it, so the app closed on launch
+# ("Failed to create an instance of androidx.work.impl.WorkDatabase"). Keep every Room database class.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
