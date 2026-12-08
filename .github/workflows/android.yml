@@ -140,3 +140,53 @@ jobs:
           name: tester-apk
           path: out/chain-reaction-TESTER-*.apk
           if-no-files-found: error
+
+  # Starts both apps on an Android emulator and fails if either one crashes on launch.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: apks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Write the launch test
+        run: |
+          cat > smoke.sh <<'EOF'
+          set -u
+          fail=0
+          try() {   # $1 = apk, $2 = package
+            echo "=== $2 ($1) ==="
+            adb install -r "$1" || { echo "install failed"; fail=1; return; }
+            adb logcat -c
+            adb shell am start -W -n "$2/com.thretrix.chainreaction.MainActivity"
+            sleep 40
+            adb logcat -d -b crash > "crash-$2.txt" || true
+            adb logcat -d -s AndroidRuntime:E Capacitor:* Capacitor/Console:* chromium:E > "log-$2.txt" || true
+            if [ -s "crash-$2.txt" ] && grep -q "$2" "crash-$2.txt"; then echo "CRASHED:"; cat "crash-$2.txt"; fail=1
+            elif ! adb shell pidof "$2" > /dev/null; then echo "NOT RUNNING after 40 s"; tail -80 "log-$2.txt"; fail=1
+            else echo "OK: still running, no crash"; fi
+            adb shell am force-stop "$2"
+          }
+          try "$(ls apks/play-*-apk/*.apk | head -1)" com.thretrix.chainreaction
+          try "$(ls apks/tester-apk/*.apk | head -1)" com.thretrix.chainreaction.tester
+          exit $fail
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash smoke.sh
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: smoke-logs
+          path: "*.txt"
+          if-no-files-found: ignore
