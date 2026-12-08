@@ -1643,7 +1643,7 @@ function sagaTitle() {
 async function shareGhost(g) {
   if (!g) return;
   const code = encodeGhost(g.level, g.moves, g.score);
-  const text = `Neon Chain Reaction · I cleared level ${g.level} in ${g.moves} moves. Beat my ghost: ${code}\n(Saga, level list, paste the code)`;
+  const text = `Chain Reaction Burst · I cleared level ${g.level} in ${g.moves} moves. Beat my ghost: ${code}\n(Saga, level list, paste the code)`;
   track("ghost_share", { level: g.level, moves: g.moves });
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
@@ -3822,7 +3822,7 @@ function showSagaWin() {
 async function shareDailyResult(d) {
   if (!d) return;
   const day = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  const text = `Neon Chain Reaction · Daily ${day}\n${d.medal} ${"⭐".repeat(d.stars)} · ${d.moves} moves · 🔥 ${d.streak}-day streak`;
+  const text = `Chain Reaction Burst · Daily ${day}\n${d.medal} ${"⭐".repeat(d.stars)} · ${d.moves} moves · 🔥 ${d.streak}-day streak`;
   track("daily_share", { stars: d.stars, streak: d.streak });
   try {
     if (navigator.share) { await navigator.share({ text }); return; }

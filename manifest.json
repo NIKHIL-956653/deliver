@@ -1,7 +1,7 @@
 {
-  "name": "Neon Chain Reaction",
-  "short_name": "Chain Reaction",
-  "description": "Explosive strategy board game. Place orbs, trigger chain reactions, wipe out your rivals. 95 saga levels, AI, and friends.",
+  "name": "Chain Reaction Burst",
+  "short_name": "Chain Burst",
+  "description": "Explosive strategy board game. Place orbs, trigger chain reactions, wipe out your rivals. Saga levels, AI, and friends.",
   "id": "./",
   "start_url": "./?source=pwa",
   "scope": "./",

@@ -1,8 +1,8 @@
-/* sw.js — offline-first app shell for Neon Chain Reaction
+/* sw.js — offline-first app shell for Chain Reaction Burst
  * Bump CACHE_VERSION on every release: old caches are deleted on activate.
  * Strategy: same-origin GET → cache first, refresh in background (stale-while-revalidate).
  * Cross-origin (leaderboard API, analytics) → network only, never cached. */
-const CACHE_VERSION = "ncr-v39";
+const CACHE_VERSION = "ncr-v40";
 const SHELL = [
   "./", "./index.html", "./style.css", "./manifest.json",
   "./js/game.js", "./js/board.js", "./js/ai.js", "./js/ai.worker.js", "./js/fx.js", "./js/sound.js",

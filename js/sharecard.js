@@ -70,7 +70,7 @@ export function drawShareCard(result) {
   c.fillStyle = "rgba(255,255,255,0.55)";
   c.font = "600 34px system-ui, -apple-system, 'Segoe UI', sans-serif";
   c.letterSpacing = "10px";
-  c.fillText("NEON CHAIN REACTION", S / 2, 132);
+  c.fillText("CHAIN REACTION BURST", S / 2, 132);
   c.letterSpacing = "0px";
 
   // orbs — winner centred and largest
@@ -133,7 +133,7 @@ const toBlob = cv => new Promise(res => cv.toBlob(res, "image/png"));
 
 /** Share the result. Returns "shared" | "downloaded" | "cancelled" | "failed". */
 export async function shareResult(result) {
-  const caption = `${result.winnerName} won at Neon Chain Reaction 💥 ${result.grid} · ${result.moves} moves — play free: https://${SITE}`;
+  const caption = `${result.winnerName} won at Chain Reaction Burst 💥 ${result.grid} · ${result.moves} moves — play free: https://${SITE}`;
   let blob;
   try { blob = await toBlob(drawShareCard(result)); } catch { blob = null; }
 
