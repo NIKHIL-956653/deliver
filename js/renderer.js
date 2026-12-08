@@ -735,18 +735,13 @@ export class GPUBoard {
         const u = 1 - c.landT;
         c.content.scale.set(1 + 0.22 * Math.sin(Math.PI * u) * (1 - u * 0.4));
       } else if (c.content.scale.x !== 1) c.content.scale.set(1);
-      // Orbs float inside their cell: one drifts in a slow loop, two cross each
-      // other along the diagonals (an X), quicker when the cell is one from bursting.
+      // Orbs sway gently in place: a single orb bobs a little; with two, the first slides up
+      // while the second slides down, then back. Slow and small, a touch quicker when one from bursting.
       if (float && c.parts && c.state.count > 0 && c.state.count < 3 && !counter && c.parts.o1.wrap.visible) {
-        const P = c.parts, ph = this.t * (c.state.critical ? 0.085 : 0.045) + c.x * 1.7 + c.y * 2.3;
-        if (c.state.count === 2) {
-          const a = this.size * 0.25, s1 = Math.sin(ph), s2 = Math.cos(ph);
-          P.o1.wrap.position.set(a * s1, a * s1);
-          P.o2.wrap.position.set(-a * s2, a * s2);
-        } else {
-          const a = this.size * 0.09;
-          P.o1.wrap.position.set(a * Math.sin(ph), a * Math.sin(ph * 1.6 + 1));
-        }
+        const P = c.parts, ph = this.t * (c.state.critical ? 0.034 : 0.022) + c.x * 1.7 + c.y * 2.3;
+        const a = this.size * (c.state.count === 2 ? 0.075 : 0.05), s1 = Math.sin(ph);
+        P.o1.wrap.position.set(P.o1.baseX || 0, -a * s1);
+        if (c.state.count === 2) P.o2.wrap.position.set(P.o2.baseX || 0, a * s1);
         c.floated = true;
       } else if (c.floated) {
         c.floated = false;

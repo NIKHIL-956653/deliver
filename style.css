@@ -2595,15 +2595,14 @@ body.halt-blitz .mode-cards { grid-template-columns: repeat(2, 1fr); }
 .replay-actions { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 1; max-width: 100%; }
 .replay-actions .modal-btn { margin: 0; padding: 8px 12px; min-width: 44px; min-height: 40px; width: auto; flex: 0 0 auto; font-size: .85rem; white-space: nowrap; }
 
-/* Orbs float inside the cell (Classic board; the GPU board does this in renderer.js) */
-@keyframes orb-drift { 0%,100% { transform: translate(-7%, 4%); } 25% { transform: translate(5%, -8%); } 50% { transform: translate(8%, 5%); } 75% { transform: translate(-4%, 8%); } }
-@keyframes orb-x1 { from { transform: translate(-50%, -50%); } to { transform: translate(50%, 50%); } }
-@keyframes orb-x2 { from { transform: translate(50%, -50%); } to { transform: translate(-50%, 50%); } }
-body:not(.gfx-low):not(.reduce-motion) .orb.one { animation: orb-drift 5s ease-in-out infinite !important; }
-body:not(.gfx-low):not(.reduce-motion) .pair-improved { position: relative; }
-body:not(.gfx-low):not(.reduce-motion) .pair-improved .orb.two-orb { position: absolute; animation: orb-x1 1.7s ease-in-out infinite alternate !important; }
-body:not(.gfx-low):not(.reduce-motion) .pair-improved .orb.two-orb:nth-child(2) { animation-name: orb-x2 !important; animation-delay: -.85s !important; }
-body:not(.gfx-low):not(.reduce-motion) .cell.critical .pair-improved .orb.two-orb { animation-duration: .9s !important; }
+/* Orbs sway gently in place (Classic board; the GPU board does this in renderer.js):
+   one orb bobs a little; with two, the first slides up while the second slides down. */
+@keyframes orb-up { from { transform: translateY(9%); } to { transform: translateY(-9%); } }
+@keyframes orb-down { from { transform: translateY(-9%); } to { transform: translateY(9%); } }
+body:not(.gfx-low):not(.reduce-motion) .orb.one { animation: orb-up 2.6s ease-in-out infinite alternate !important; }
+body:not(.gfx-low):not(.reduce-motion) .pair-improved .orb.two-orb { animation: orb-up 2.4s ease-in-out infinite alternate !important; }
+body:not(.gfx-low):not(.reduce-motion) .pair-improved .orb.two-orb:nth-child(2) { animation-name: orb-down !important; }
+body:not(.gfx-low):not(.reduce-motion) .cell.critical .pair-improved .orb.two-orb { animation-duration: 1.6s !important; }
 
 /* Colour wheel (js/colorwheel.js) */
 #colorWheelOverlay { position: fixed; inset: 0; z-index: 9500; display: none; align-items: center; justify-content: center;
