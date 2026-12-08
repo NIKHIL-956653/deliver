@@ -2627,3 +2627,6 @@ body.board-fill .floating-btn { left: 6px; bottom: calc(4px + var(--sab, 0px)); 
 .cloud-row.cloud-ok { min-height: 0; padding: 4px 0 0; border: 0; background: none; color: #7d8a9a; font-size: 0.78rem; font-weight: 500; cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cloud-toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); max-width: 86vw; padding: 10px 16px; border-radius: 12px; background: rgba(10,14,22,0.95); border: 1px solid var(--primary, #47f2ff); color: #fff; font-size: 0.9rem; text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 10050; }
 .cloud-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Settings: privacy policy / delete data links look like the other buttons */
+a.legal-link { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
