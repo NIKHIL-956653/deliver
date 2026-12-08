@@ -112,6 +112,24 @@ jobs:
           if unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'; then echo 'tester app must not have ads'; exit 1; fi
           echo "play = levels lock in order; TESTER = every level open"
 
+      - name: Check the Play app meets Google Play's technical rules
+        run: |
+          A2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
+          APK=$(ls out/chain-reaction-play-*.apk)
+          "$A2" dump badging "$APK" > badging.txt
+          grep -E "^package:|^sdkVersion|^minSdkVersion|^targetSdkVersion|^native-code|application-debuggable|^uses-permission" badging.txt || true
+          T=$(grep -oE "^targetSdkVersion:'[0-9]+'" badging.txt | grep -oE "[0-9]+")
+          echo "targetSdk = $T"
+          if [ -z "$T" ] || [ "$T" -lt 36 ]; then echo "targetSdk must be 36 or higher for Google Play"; exit 1; fi
+          if grep -q "application-debuggable" badging.txt; then echo "release app must not be debuggable"; exit 1; fi
+          echo "native libraries in the app (none = nothing to check for 64-bit):"
+          unzip -l "$APK" | grep -E "lib/[^/]+/.*\.so" || echo "none"
+          if unzip -l "$APK" | grep -qE "lib/(armeabi-v7a|x86)/"; then
+            unzip -l "$APK" | grep -qE "lib/arm64-v8a/" || { echo "32-bit native code without 64-bit"; exit 1; }
+          fi
+          if unzip -p "$APK" assets/public/js/build-flags.js | grep -q "ca-app-pub-3940256099942544"; then echo "Play app still has a Google TEST ad unit"; exit 1; fi
+          unzip -p "$APK" assets/public/js/build-flags.js | grep -E "adUnit|rewardedUnit"
+
       - name: Check the Play files are signed with the upload key
         if: env.HAS_KEY == 'true'
         run: |
