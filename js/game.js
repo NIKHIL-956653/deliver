@@ -632,7 +632,7 @@ function openSidebar() {
 function applyTheme(t) {
   track("theme_apply", { theme: t });
   setTimeout(() => gpu?.applyTheme(), 0);
-  document.body.classList.remove(...THEME_IDS, "scanlines-active", "lava-active");
+  document.body.classList.remove(...THEME_IDS, "scanlines-active", "lava-active", "bg-meteors");
 
   stopMatrix();
   stopMagma();
@@ -665,6 +665,9 @@ function applyTheme(t) {
     startAmbient(t.slice(6));
   } else if (THEME_IDS.includes(t)) {
     document.body.classList.add(t);
+  } else {
+    document.body.classList.add("bg-meteors");
+    startAmbient("meteors");                           // Neon (default): meteor rain so the background is not empty
   }
 }
 

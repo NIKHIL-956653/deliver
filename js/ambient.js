@@ -7,6 +7,7 @@
 //   bubbles  — Deep Ocean:  bioluminescent bubbles drifting up + light rays
 //   rain     — Storm:       streaking rain, wind-angled; lightning on demand
 //   petals   — Sakura:      falling petals that sway and spin
+//   meteors  — Neon (default): twinkling stars + meteors streaking down with glowing tails
 //   stars    — Synthwave:   slow starfield above the horizon grid (CSS draws the grid)
 //   aurora   — Aurora:      green/violet northern-light curtains drifting
 //   nebula   — Nebula:      pink/blue space clouds + twinkling stars
@@ -95,11 +96,31 @@ function makeStar() {
   };
 }
 
+// Neon (default theme): mostly small twinkling stars, a few meteors falling diagonally.
+const METEOR_COLORS = ["#47f2ff", "#ffffff", "#ff5fa2", "#ffd166", "#9a7bff"];
+function makeMeteor(fresh) {
+  const sp = 2.2 + Math.random() * 3.2;
+  return {
+    x: Math.random() * (innerWidth + innerHeight * 0.35),         // enters from the top / right, falls to the left
+    y: fresh ? -30 - Math.random() * innerHeight * 0.6 : Math.random() * innerHeight,
+    vx: -sp * 0.55, vy: sp,
+    len: 60 + Math.random() * 110,
+    w: 1.2 + Math.random() * 1.6,
+    c: METEOR_COLORS[Math.random() * METEOR_COLORS.length | 0],
+    a: 0.35 + Math.random() * 0.45,
+  };
+}
+function makeMeteorPart(fresh) {
+  if (Math.random() < 0.26) return makeMeteor(fresh);
+  return { star: true, x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 0.4 + Math.random() * 1.1,
+           tw: Math.random() * Math.PI * 2, twSp: 0.008 + Math.random() * 0.02 };
+}
+
 // The 2026-12 themes draw from normalised points [0..1] and a clock, not moving particles.
 const makeField = () => ({ x: Math.random(), y: Math.random(), s: Math.random() });
-const SPAWN = { bubbles: makeBubble, rain: makeDrop, petals: makePetal, stars: makeStar,
+const SPAWN = { meteors: makeMeteorPart, bubbles: makeBubble, rain: makeDrop, petals: makePetal, stars: makeStar,
                 aurora: makeField, nebula: makeField, royal: makeField, circuit: makeField };
-const COUNT = { bubbles: 70, rain: 130, petals: 46, stars: 110, aurora: 1, nebula: 90, royal: 1, circuit: 1 };
+const COUNT = { meteors: 64, bubbles: 70, rain: 130, petals: 46, stars: 110, aurora: 1, nebula: 90, royal: 1, circuit: 1 };
 let t0 = 0;
 const CIRCUIT = [[[0,.12],[.3,.12],[.38,.04],[1,.04]], [[0,.94],[.55,.94],[.62,.86],[1,.86]],
                  [[.08,0],[.08,1]], [[.93,0],[.93,.5],[.86,.58],[.86,1]], [[.2,1],[.2,.8],[.3,.72],[.45,.72]]];
@@ -186,6 +207,28 @@ function draw() {
     }
   }
 
+  else if (mode === "meteors") {
+    for (const p of parts) {
+      if (p.star) {
+        p.tw += p.twSp;
+        ctx.globalAlpha = 0.15 + 0.45 * Math.abs(Math.sin(p.tw));
+        ctx.fillStyle = "#cfefff";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        continue;
+      }
+      p.x += p.vx; p.y += p.vy;
+      if (p.y - p.len > innerHeight || p.x + p.len < 0) Object.assign(p, makeMeteor(true));
+      const k = p.len / Math.hypot(p.vx, p.vy), tx = p.x - p.vx * k, ty = p.y - p.vy * k;   // tail end
+      const gr = ctx.createLinearGradient(p.x, p.y, tx, ty);
+      gr.addColorStop(0, p.c); gr.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = p.a;
+      ctx.strokeStyle = gr; ctx.lineWidth = p.w; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = "#ffffff";                                    // bright head
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.w * 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   else if (mode === "stars") {
     for (const p of parts) {
       p.tw += p.twSp;
@@ -248,7 +291,7 @@ export function startAmbient(m) {
   stopAmbient();
   if (!SPAWN[m]) return;
   mount();                                                     // the canvas also carries the theme's sky gradient (CSS)
-  if (window.__gfxTier === "low" && m !== "stars") return;
+  if (window.__gfxTier === "low" && m !== "stars" && m !== "meteors") return;
   t0 = performance.now();    // low tier: sky only, no animation — keep the GPU for the game
   mode = m;
   resize();
