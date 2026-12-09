@@ -7,6 +7,7 @@
 //   bubbles  — Deep Ocean:  bioluminescent bubbles drifting up + light rays
 //   rain     — Storm:       streaking rain, wind-angled; lightning on demand
 //   petals   — Sakura:      falling petals that sway and spin
+//   meteors  — Neon (default): twinkling stars + meteors streaking down with glowing tails
 //   stars    — Synthwave:   slow starfield above the horizon grid (CSS draws the grid)
 //   aurora   — Aurora:      green/violet northern-light curtains drifting
 //   nebula   — Nebula:      pink/blue space clouds + twinkling stars
@@ -95,11 +96,33 @@ function makeStar() {
   };
 }
 
+// Neon (default theme): a starry night with big fireball meteors, all falling the same way.
+// tail colour (fades out) for each kind; the head is always white-hot.
+const METEOR_COLORS = ["255,150,50", "255,150,50", "255,176,80", "255,120,40", "150,200,255"];
+function makeMeteor(fresh) {
+  const big = Math.random();                                      // 0 = small and far, 1 = big and near
+  const sp = 2.4 + big * 3.4;
+  return {
+    x: Math.random() * (innerWidth + innerHeight * 0.22),         // enters from the top, drifts a little left
+    y: fresh ? -40 - Math.random() * innerHeight * 0.7 : Math.random() * (innerHeight + 200) - 100,
+    vx: -sp * 0.26, vy: sp,
+    len: 110 + big * 230,
+    w: 2.2 + big * 4.2,
+    c: METEOR_COLORS[Math.random() * METEOR_COLORS.length | 0],
+    a: 0.5 + big * 0.4,
+  };
+}
+function makeMeteorPart(fresh) {
+  if (Math.random() < 0.42) return makeMeteor(fresh);
+  return { star: true, x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 0.4 + Math.random() * 1.1,
+           tw: Math.random() * Math.PI * 2, twSp: 0.008 + Math.random() * 0.02 };
+}
+
 // The 2026-12 themes draw from normalised points [0..1] and a clock, not moving particles.
 const makeField = () => ({ x: Math.random(), y: Math.random(), s: Math.random() });
-const SPAWN = { bubbles: makeBubble, rain: makeDrop, petals: makePetal, stars: makeStar,
+const SPAWN = { meteors: makeMeteorPart, bubbles: makeBubble, rain: makeDrop, petals: makePetal, stars: makeStar,
                 aurora: makeField, nebula: makeField, royal: makeField, circuit: makeField };
-const COUNT = { bubbles: 70, rain: 130, petals: 46, stars: 110, aurora: 1, nebula: 90, royal: 1, circuit: 1 };
+const COUNT = { meteors: 90, bubbles: 70, rain: 130, petals: 46, stars: 110, aurora: 1, nebula: 90, royal: 1, circuit: 1 };
 let t0 = 0;
 const CIRCUIT = [[[0,.12],[.3,.12],[.38,.04],[1,.04]], [[0,.94],[.55,.94],[.62,.86],[1,.86]],
                  [[.08,0],[.08,1]], [[.93,0],[.93,.5],[.86,.58],[.86,1]], [[.2,1],[.2,.8],[.3,.72],[.45,.72]]];
@@ -186,6 +209,35 @@ function draw() {
     }
   }
 
+  else if (mode === "meteors") {
+    for (const p of parts) {
+      if (p.star) {
+        p.tw += p.twSp;
+        ctx.globalAlpha = 0.15 + 0.45 * Math.abs(Math.sin(p.tw));
+        ctx.fillStyle = "#cfefff";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        continue;
+      }
+      p.x += p.vx; p.y += p.vy;
+      if (p.y - p.len > innerHeight || p.x + p.len < 0) Object.assign(p, makeMeteor(true));
+      const sp = Math.hypot(p.vx, p.vy), ux = p.vx / sp, uy = p.vy / sp;       // direction of travel
+      const tx = p.x - ux * p.len, ty = p.y - uy * p.len;                       // tail end
+      const nx = -uy * p.w * 0.5, ny = ux * p.w * 0.5;                          // half width, across
+      const gr = ctx.createLinearGradient(p.x, p.y, tx, ty);
+      gr.addColorStop(0, "rgba(255,244,214,1)");                               // white-hot at the head
+      gr.addColorStop(0.12, `rgba(${p.c},0.95)`);
+      gr.addColorStop(0.55, `rgba(${p.c},0.32)`);
+      gr.addColorStop(1, `rgba(${p.c},0)`);
+      ctx.globalAlpha = p.a;
+      ctx.fillStyle = gr;                                                       // tail: a long tapering wedge
+      ctx.beginPath(); ctx.moveTo(p.x + nx, p.y + ny); ctx.lineTo(tx, ty); ctx.lineTo(p.x - nx, p.y - ny); ctx.closePath(); ctx.fill();
+      const R = p.w * 3.2, hg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);   // glow around the head
+      hg.addColorStop(0, "rgba(255,255,255,1)"); hg.addColorStop(0.25, `rgba(${p.c},0.75)`); hg.addColorStop(1, `rgba(${p.c},0)`);
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   else if (mode === "stars") {
     for (const p of parts) {
       p.tw += p.twSp;
@@ -248,7 +300,7 @@ export function startAmbient(m) {
   stopAmbient();
   if (!SPAWN[m]) return;
   mount();                                                     // the canvas also carries the theme's sky gradient (CSS)
-  if (window.__gfxTier === "low" && m !== "stars") return;
+  if (window.__gfxTier === "low" && m !== "stars" && m !== "meteors") return;
   t0 = performance.now();    // low tier: sky only, no animation — keep the GPU for the game
   mode = m;
   resize();
