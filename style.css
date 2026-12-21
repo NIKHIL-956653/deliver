@@ -2630,3 +2630,7 @@ body.board-fill .floating-btn { left: 6px; bottom: calc(4px + var(--sab, 0px)); 
 
 /* Settings: privacy policy / delete data links look like the other buttons */
 a.legal-link { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+
+/* Neon (default theme): meteor rain behind everything (js/ambient.js "meteors") */
+body.bg-meteors, body.bg-meteors .screen, body.bg-meteors #mainMenu, body.bg-meteors #gameView { background: transparent !important; }
+body.bg-meteors #ambientCanvas { background: radial-gradient(130% 70% at 50% 30%, #101f3d 0%, #080f22 50%, #03050c 100%); }
