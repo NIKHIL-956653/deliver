@@ -15,7 +15,7 @@ import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme
          getCoins, addCoins, spendCoins,
          canClaimDailyCoins, claimDailyCoins,
          saveColorblindMode, getColorblindMode,
-         saveReplay, getReplays, deleteReplay } from "./storage.js";
+         saveReplay, getReplays, deleteReplay, readJSON } from "./storage.js";
 import { SAGA_LEVELS, TEST_LEVEL_COUNT } from "./levels.js";
 import { initColorWheel } from "./colorwheel.js";
 import { initAds, adBreak, adsEnabled, adsPrivacyOptionsRequired, showAdPrivacyOptions, showRewarded, rewardsLeft } from "./ads.js";
@@ -995,7 +995,7 @@ function updateCoinDisplay() {
 
 // ── ACHIEVEMENT COUNTERS ──────────────────────────────────────────────────────
 function getCounters() {
-  return JSON.parse(localStorage.getItem('neon_ach_counters') || '{}');
+  return readJSON('neon_ach_counters', {});
 }
 function incCounter(key) {
   const c = getCounters();
@@ -1009,7 +1009,7 @@ function setCounter(key, value) {
   localStorage.setItem('neon_ach_counters', JSON.stringify(c));
 }
 function getDailyCompletionCount() {
-  const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
+  const data = readJSON('neon_daily', {});
   return Object.keys(data).filter(k => !k.startsWith('_')).length;
 }
 
@@ -1254,7 +1254,7 @@ function openStatsModal() {
   const xpInfo = getXPInfo();
   const streak = getDailyStreak();
   const totalWins = Object.values(data.stats.wins).reduce((a, b) => a + b, 0);
-  const starsData = JSON.parse(localStorage.getItem('neon_stars') || '{}');
+  const starsData = readJSON('neon_stars', {});
   const totalStars = Object.values(starsData).reduce((a, b) => a + b, 0);
   const perfLevels = Object.values(starsData).filter(s => s === 3).length;
   const achCount = data.achievements.length;
@@ -4118,10 +4118,14 @@ async function openLeaderboardModal() {
     const tr = document.createElement("tr");
     tr.style.borderBottom = "1px solid #1a1a1a";
     const score = gameMode === 'timeAttack' ? (row.score / 1000).toFixed(1) + "s" : row.score;
-    tr.innerHTML = `<td style="padding:6px 4px;color:#666;">${i+1}</td>
-      <td style="padding:6px 4px;">${row.player_name}</td>
-      <td style="padding:6px 4px;text-align:right;color:#00ffcc;">${score}</td>
-      <td style="padding:6px 4px;text-align:right;color:#888;">${row.ai_difficulty || '-'}</td>`;
+    // Names come from other players: set them as text, never as HTML.
+    const cells = [[i + 1, "color:#666;"], [row.player_name, ""], [score, "text-align:right;color:#00ffcc;"], [row.ai_difficulty || "-", "text-align:right;color:#888;"]];
+    for (const [text, css] of cells) {
+      const td = document.createElement("td");
+      td.style.cssText = "padding:6px 4px;" + css;
+      td.textContent = text;
+      tr.appendChild(td);
+    }
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);

@@ -35,18 +35,44 @@ const defaultData = {
     achievements: [] // Array of unlocked achievement IDs
 };
 
+// Read a JSON value from localStorage. Damaged or wrong-shaped data must never
+// stop the game from starting, so anything unreadable falls back to `fallback`.
+export function readJSON(key, fallback) {
+    try {
+        const v = JSON.parse(localStorage.getItem(key));
+        if (v === null || typeof v !== 'object') return fallback;
+        if (Array.isArray(v) !== Array.isArray(fallback)) return fallback;
+        return v;
+    } catch {
+        return fallback;
+    }
+}
+
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
 // Load Data
 export function loadData() {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultData;
-
-    // Merge with defaultData to ensure new fields (like settings) exist 
-    // even if the user has old data saved.
-    const parsed = JSON.parse(raw);
-    return { 
-        ...defaultData, 
-        ...parsed, 
-        settings: { ...defaultData.settings, ...parsed.settings }
+    let parsed = {};
+    if (raw) {
+        try { parsed = JSON.parse(raw); } catch { parsed = null; }
+        if (!isObj(parsed)) {
+            // Keep the unreadable save aside: the next write replaces the main key.
+            try { localStorage.setItem(STORAGE_KEY + '_damaged', raw); } catch {}
+            parsed = {};
+        }
+    }
+    const stats = isObj(parsed.stats) ? parsed.stats : {};
+    // Fresh objects every time: callers change the result before saving it.
+    return {
+        ...parsed,
+        settings: { ...defaultData.settings, ...(isObj(parsed.settings) ? parsed.settings : {}) },
+        stats: {
+            ...defaultData.stats,
+            ...stats,
+            wins: { ...defaultData.stats.wins, ...(isObj(stats.wins) ? stats.wins : {}) }
+        },
+        achievements: Array.isArray(parsed.achievements) ? parsed.achievements : []
     };
 }
 
@@ -192,7 +218,7 @@ function getTodayKey() {
 }
 
 export function isDailyCompleted() {
-    const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
+    const data = readJSON('neon_daily', {});
     return !!data[getTodayKey()];
 }
 
@@ -203,7 +229,7 @@ const dayKey = back => { const d = new Date(); d.setDate(d.getDate() - back);
 // Streak freeze: every 7th streak day earns one (max 2). Miss exactly one day and
 // a freeze is spent automatically, so the streak carries on.
 export function completeDailyChallenge(stars = 1) {
-    const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
+    const data = readJSON('neon_daily', {});
     const today = getTodayKey();
     if (data[today]) return { streak: data._streak || 1, usedFreeze: false, earnedFreeze: false, freezes: data._freezes || 0 };
     let usedFreeze = false, newStreak = 1;
@@ -221,18 +247,18 @@ export function completeDailyChallenge(stars = 1) {
 }
 
 export function getDailyStreak() {
-    const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
+    const data = readJSON('neon_daily', {});
     if (!data._lastDay) return 0;
     if (data._lastDay === getTodayKey() || data._lastDay === dayKey(1)) return data._streak || 0;
     if (data._lastDay === dayKey(2) && (data._freezes || 0) > 0) return data._streak || 0;   // a freeze will cover yesterday
     return 0;
 }
 export function getDailyFreezes() {
-    return JSON.parse(localStorage.getItem('neon_daily') || '{}')._freezes || 0;
+    return readJSON('neon_daily', {})._freezes || 0;
 }
 // Medal counts from every finished daily: 3★ gold, 2★ silver, 1★ (or an old save) bronze.
 export function getDailyMedals() {
-    const data = JSON.parse(localStorage.getItem('neon_daily') || '{}');
+    const data = readJSON('neon_daily', {});
     const m = { gold: 0, silver: 0, bronze: 0 };
     for (const [k, v] of Object.entries(data)) {
         if (k[0] === '_') continue;
@@ -243,7 +269,7 @@ export function getDailyMedals() {
 
 // ── LEVEL STARS ──────────────────────────────────────────────────────────────
 export function saveLevelStars(levelId, stars) {
-    const data = JSON.parse(localStorage.getItem('neon_stars') || '{}');
+    const data = readJSON('neon_stars', {});
     const prev = data[levelId] || 0;
     if (stars > prev) {
         data[levelId] = stars;
@@ -254,7 +280,7 @@ export function saveLevelStars(levelId, stars) {
 
 // ── Puzzle Mode stars (separate keyspace from saga) ──────────────────────────
 export function savePuzzleStars(puzzleId, stars) {
-    const data = JSON.parse(localStorage.getItem('neon_puzzle_stars') || '{}');
+    const data = readJSON('neon_puzzle_stars', {});
     const prev = data[puzzleId] || 0;
     if (stars > prev) {
         data[puzzleId] = stars;
@@ -263,16 +289,16 @@ export function savePuzzleStars(puzzleId, stars) {
     return { best: Math.max(prev, stars), first: prev === 0 };
 }
 export function getAllPuzzleStars() {
-    return JSON.parse(localStorage.getItem('neon_puzzle_stars') || '{}');
+    return readJSON('neon_puzzle_stars', {});
 }
 
 export function getLevelStars(levelId) {
-    const data = JSON.parse(localStorage.getItem('neon_stars') || '{}');
+    const data = readJSON('neon_stars', {});
     return data[levelId] || 0;
 }
 
 export function getAllLevelStars() {
-    return JSON.parse(localStorage.getItem('neon_stars') || '{}');
+    return readJSON('neon_stars', {});
 }
 
 // ── REPLAYS ───────────────────────────────────────────────────────────────────
@@ -287,7 +313,7 @@ export function saveReplay(replay) {
 }
 
 export function getReplays() {
-    return JSON.parse(localStorage.getItem(REPLAYS_KEY) || '[]');
+    return readJSON(REPLAYS_KEY, []);
 }
 
 export function deleteReplay(id) {
