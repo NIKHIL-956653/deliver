@@ -5,6 +5,13 @@
   "android": {
     "backgroundColor": "#050608"
   },
+  "ios": {
+    "backgroundColor": "#050608",
+    "includePlugins": [
+      "@capacitor/app",
+      "@capawesome/capacitor-app-review"
+    ]
+  },
   "plugins": {
     "SystemBars": {
       "style": "DARK",

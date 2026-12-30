@@ -1,0 +1,146 @@
+# Builds the iPhone app in the cloud on a GitHub Mac. No Mac needed.
+#
+# Every run: builds the app, opens it on a simulated iPhone, fails if it crashes, saves a screenshot,
+# and makes an unsigned release archive (proof that the App Store version compiles).
+#
+# TestFlight upload: only when started by hand (Actions -> iOS build -> Run workflow -> tick "Upload").
+# It needs these secrets (Settings -> Secrets and variables -> Actions):
+#   APPLE_TEAM_ID   10-character Team ID (developer.apple.com -> Membership details)
+#   ASC_KEY_ID      Key ID of an App Store Connect API "team key" with the Admin role
+#   ASC_ISSUER_ID   Issuer ID shown above the keys list
+#   ASC_KEY_P8      full text of the downloaded AuthKey_XXXX.p8 file
+# Certificates and profiles are created by Apple during the upload (cloud signing); none are stored here.
+name: iOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to TestFlight (needs the Apple secrets)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: &app_paths
+      - "ios/**"
+      - "js/**"
+      - "icons/**"
+      - "sounds/**"
+      - "index.html"
+      - "style.css"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths: *app_paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  build:
+    runs-on: macos-26        # Xcode 26: Apple's minimum for App Store uploads
+    timeout-minutes: 45
+    env:
+      BUNDLE_ID: com.thretrix.chainreaction
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - name: Check the upload settings
+        if: inputs.upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Upload only from the main branch"; exit 1; }
+          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!v}" ] || { echo "::error::Secret $v is missing"; exit 1; }
+          done
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install and copy web files into the app
+        run: |
+          npm ci
+          npm run build:web
+          npx cap sync ios
+          echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Build for the iPhone simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO | tee sim-build.log | grep -E "error:|warning: .*App/|BUILD" || { tail -60 sim-build.log; exit 1; }
+
+      - name: Open the app on a simulated iPhone
+        run: |
+          mkdir -p out
+          UDID=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0)).devices;
+            const all = Object.keys(d).filter(k => k.includes("iOS")).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).flatMap(k => d[k]);
+            const p = all.filter(x => x.name.startsWith("iPhone")).pop(); console.error(p.name); console.log(p.udid);')
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl launch --stdout="$PWD/out/app.log" --stderr="$PWD/out/app-err.log" "$UDID" "$BUNDLE_ID"
+          sleep 40
+          xcrun simctl io "$UDID" screenshot out/iphone.png
+          cat out/app.log out/app-err.log | tail -60
+          xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE_ID" || { echo "::error::The app is not running after 40 s"; exit 1; }
+          echo "OK: still running, no crash"
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: iphone-screenshot-and-logs
+          path: out/
+          if-no-files-found: ignore
+
+      - name: Release archive (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO | tee archive.log | grep -E "error:|ARCHIVE" || { tail -60 archive.log; exit 1; }
+          P="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion DTSDKName MinimumOSVersion; do
+            echo "$k = $(plutil -extract $k raw "$P/Info.plist")"
+          done
+          [ "$(plutil -extract CFBundleIdentifier raw "$P/Info.plist")" = "$BUNDLE_ID" ]
+          grep -q 'tester: false' "$P/public/js/build-flags.js"
+
+      - name: Sign and upload to TestFlight
+        if: inputs.upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/asc.p8"; trap 'rm -f "$KEY"' EXIT
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$KEY")
+          OPT="$RUNNER_TEMP/export.plist"
+          plutil -create xml1 "$OPT"
+          plutil -insert method -string app-store-connect "$OPT"
+          plutil -insert destination -string upload "$OPT"
+          plutil -insert signingStyle -string automatic "$OPT"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$OPT"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$OPT"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$OPT" -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
