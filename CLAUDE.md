@@ -93,3 +93,12 @@ Capacitor 9 wraps the same web files. `npm run build:web` copies them into `www/
 - `js/native.js` runs only inside the app: Android back button, hides the PWA install button.
 - Builds run in GitHub Actions (`.github/workflows/android.yml`); signing uses the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` secrets. versionCode = workflow run number; versionName = `package.json` version.
 - App icons/splash: source images in `assets/`, regenerate with `npx capacitor-assets generate --android`.
+
+## iOS app (Apple App Store)
+
+Same Capacitor web files, project in `ios/` (Swift Package Manager, bundle ID `com.thretrix.chainreaction`, iPhone only, portrait). There is no Mac: everything builds in `.github/workflows/ios.yml` on a GitHub macOS runner.
+
+- Every run builds the app, opens it on a simulated iPhone (screenshot artifact) and makes an unsigned release archive. TestFlight upload runs only by hand (Run workflow, tick Upload) and needs the secrets `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`.
+- Uses the website's `js/build-flags.js`: same rules and locks, no ads. The AdMob plugin is left out through `ios.includePlugins` in `capacitor.config.json`; iOS ads need their own AdMob app and unit IDs plus Apple's tracking declarations. Play Games cloud save is Android only.
+- `@capacitor/ios` is pinned to the same version as `@capacitor/core` / `android`; update them together.
+- App icon and splash: `npx capacitor-assets generate --ios` (it rewrites the splash as several copies; the repo keeps one).
