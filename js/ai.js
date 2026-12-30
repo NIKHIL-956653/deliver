@@ -151,6 +151,7 @@ function minimax(board, depth, alpha, beta, mover, player, rows, cols, playerCou
 }
 
 function pickDepth(board, difficulty, rows, cols) {
+  if (difficulty === "easy") return 1;            // Easy looks one move ahead only
   let depth = difficulty === "hard" ? 3 : 2;
   const cells = rows * cols;
   const occupancy = board.flat().filter(c => c.owner !== -1).length / cells;
@@ -222,10 +223,15 @@ export function chooseBySkill(ranked, skill = 1) {
 }
 
 // ── PUBLIC API ────────────────────────────────────────────────────────────────
+// Easy also slips on purpose. Before Dec 2026 it searched 2 moves deep and always played its best
+// move: a casual player won about 2% of saga levels against it.
+const EASY_SKILL = 0.6;
+
 /**
  * makeAIMove(board, player, difficulty, rows, cols, playerCount = 2, skill = 1)
  */
 export function makeAIMove(board, player, difficulty, rows, cols, playerCount = 2, skill = 1) {
+  if (difficulty === "easy") skill = Math.min(skill, EASY_SKILL);
   const depth = pickDepth(board, difficulty, rows, cols);
   const ranked = rankMoves(board, player, depth, rows, cols, playerCount);
   return chooseBySkill(ranked, skill) || legalMoves(board, player, rows, cols)[0] || null;

@@ -3,7 +3,7 @@
 # Output (Actions tab -> this run -> "Artifacts" at the bottom):
 #   play-release-aab   -> upload this .aab to Google Play Console
 #   play-release-apk   -> install on your own phone (same as the Play version)
-#   tester-apk         -> send to friends: every level unlocked, installs as "Chain Burst TEST"
+#   tester-apk         -> send to friends: same game without ads, with a Settings switch that opens every level; installs as "Chain Burst TEST"
 #
 # Signing: if the 4 ANDROID_* secrets exist (Settings -> Secrets and variables -> Actions),
 # builds are signed with your upload key. Without them, only debug APKs are made (for testing).
@@ -106,11 +106,11 @@ jobs:
 
       - name: Check each app got the right settings
         run: |
-          unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'target: "play", lockLevels: true'
-          unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'target: "tester", lockLevels: false'
+          unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'target: "play", hideTestLevels: true, tester: false'
+          unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'target: "tester", hideTestLevels: true, tester: true'
           unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'
           if unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'; then echo 'tester app must not have ads'; exit 1; fi
-          echo "play = levels lock in order; TESTER = every level open"
+          echo "play = real ads; TESTER = no ads, testing switches in Settings"
 
       - name: Check the Play app meets Google Play's technical rules
         run: |

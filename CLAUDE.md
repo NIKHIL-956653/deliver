@@ -41,7 +41,10 @@ game.js  (main orchestrator — controls all game flow)
 ├── matrix.js             — Matrix theme canvas background (falling characters)
 ├── magma.js              — Magma theme canvas background (falling fire particles)
 ├── ambient.js            — shared animated backgrounds (meteor rain on the default Neon theme; rain, bubbles, petals, stars, aurora, nebula, royal, circuit)
-├── movemark.js           — AI last-move outline (AI's colour), AI threat outlines, onboarding target, reduce-motion setting
+├── movemark.js           — onboarding target, reduce-motion setting (cells never show who moved last or threats)
+├── unlocks.js            — what the player owns: themes, orb skins, blast skins, saga levels; coin prices; one-game free samples
+├── unlocksheet.js        — bottom sheet for a locked item (try free / buy), level preview, toast()
+├── saga.js               — which saga levels are open: chapters of 10, 20 of 30 stars opens the next; turns wide boards on tall phones
 ├── review.js             — Play In-App Review, only after a win (Android app only)
 ├── records.js            — Chain Score, grades (C to S+), personal records, survival best
 ├── goals.js              — daily objectives, weekly challenge, mastery ranks
@@ -83,10 +86,10 @@ Netlify-ready via `netlify.toml` (publish root: `.`, 1-hour cache headers, secur
 
 Capacitor 9 wraps the same web files. `npm run build:web` copies them into `www/` (gitignored); `npx cap sync android` copies `www/` into the Android project. Package: `com.thretrix.chainreaction` (permanent).
 
-- Flavors: `play` (Play Store: levels unlock in order, 3 hints, no ad/premium UI) and `friends` (tester app; Gradle forbids flavor names starting with "test") (`.tester` suffix, every level open). Each flavor overrides `js/build-flags.js` from `android/app/src/<play|friends>/assets/public/js/`. The website's copy keeps everything open.
-- The `play` flavor also sets `hideTestLevels`, which drops the five "Test" saga levels (ids 901-905). Puzzle Mode and Blitz are switched off by `HALT_PUZZLE` / `HALT_BLITZ` in `js/game.js` (code kept). The Seasonal Pack and Chain Lab are off as well: their menu buttons were removed from `index.html` (code kept, `HALT_SEASONS` hides the season trophy).
-- Ads: the `play` flavor sets `ads: true`. `js/ads.js` shows AdMob interstitials (`@capacitor-community/admob`) only between games, with a frequency cap and Google's consent form. IDs come from the `ADMOB_APP_ID` and `ADMOB_INTERSTITIAL_ID` Actions secrets or variables; without them the build uses Google's test IDs. The `friends` flavor has no ads. Rewarded ads (same file, `showRewarded`) give +3 hints or +50 coins when the player chooses to watch one (daily caps in `REWARD_CAPS`; unit from `ADMOB_REWARDED_ID`). The `play` flavor also sets `coinSkins`: orb skins are bought with coins instead of being open to everyone.
+- Flavors: `play` (Play Store: ads) and `friends` (tester app; Gradle forbids flavor names starting with "test") (`.tester` suffix, no ads, plus Settings > Game > TESTING: open all levels, add coins). Each flavor overrides `js/build-flags.js` from `android/app/src/<play|friends>/assets/public/js/`. The locks, prices and 3 hints per match are the same in every build, website included.
+- Every build sets `hideTestLevels`, which drops the five "Test" saga levels (ids 901-905). Puzzle Mode and Blitz are switched off by `HALT_PUZZLE` / `HALT_BLITZ` in `js/game.js` (code kept). The Seasonal Pack and Chain Lab are off as well: their menu buttons were removed from `index.html` (code kept, `HALT_SEASONS` hides the season trophy).
+- Ads: the `play` flavor sets `ads: true`. `js/ads.js` shows AdMob interstitials (`@capacitor-community/admob`) only between games, with a frequency cap and Google's consent form. IDs come from the `ADMOB_APP_ID` and `ADMOB_INTERSTITIAL_ID` Actions secrets or variables; without them the build uses Google's test IDs. The `friends` flavor has no ads. Rewarded ads (same file, `showRewarded`) give +3 hints or +50 coins when the player chooses to watch one (daily caps in `REWARD_CAPS`; unit from `ADMOB_REWARDED_ID`). If the app starts offline, `ads.js` retries (timer, `online` event, app back in front, ad button tap).
 - Cloud save: `js/cloudsave.js` talks to the local Capacitor plugin `PlayGamesPlugin.java` (Play Games Services v2 sign-in + Saved Games snapshot "progress"). It is active only when `game_services_project_id` in `android/app/src/main/res/values/strings.xml` holds the real Play Games project ID ("0" = off) and never in the `friends` flavor. Progress from another install is merged (best of both) in `mergeProgress`.
-- `js/native.js` runs only inside the app: Android back button, hides the PWA install button, relabels the placeholder ad buttons.
+- `js/native.js` runs only inside the app: Android back button, hides the PWA install button.
 - Builds run in GitHub Actions (`.github/workflows/android.yml`); signing uses the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` secrets. versionCode = workflow run number; versionName = `package.json` version.
 - App icons/splash: source images in `assets/`, regenerate with `npx capacitor-assets generate --android`.

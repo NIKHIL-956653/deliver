@@ -10,7 +10,7 @@ const SNAP = "progress";
 const MAIN = "neon_chain_reaction_v1";
 const DEV_KEY = "neon_cloud_dev";
 // merged field by field
-const MAX_NUM = ["sagaProgress", "gameCount"];
+const MAX_NUM = ["sagaProgress", "gameCount", "neon_saga_legacy"];
 const MAX_MAP = ["neon_stars", "neon_puzzle_stars", "neon_ach_counters"];
 const UNION = ["neon_owned_skins"];
 // taken whole from the side with more XP (this phone wins a tie)
@@ -62,6 +62,8 @@ const union = (a, b) => [...new Set([...(Array.isArray(a) ? a : []), ...(Array.i
 // Pure: (this phone's keys, cloud keys) -> merged keys. Exported for tests.
 export function mergeProgress(local, cloud) {
   const out = { ...local };
+  // Saved by version 1.0 (levels opened one by one): keep every level that player had reached.
+  if (!("neon_saga_legacy" in cloud) && cloud.sagaProgress) cloud = { ...cloud, neon_saga_legacy: cloud.sagaProgress };
   const cloudWins = xpOf(cloud[MAIN]) > xpOf(local[MAIN]);
   for (const k of MAX_NUM) if (k in cloud) out[k] = String(maxNum(local[k], cloud[k]));
   for (const k of MAX_MAP) if (k in cloud) out[k] = JSON.stringify(maxMap(parse(local[k], {}), parse(cloud[k], {})));

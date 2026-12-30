@@ -26,7 +26,7 @@ const plugin = (cap?.isNativePlatform?.() && BUILD.ads) ? cap.Plugins?.AdMob : n
 const adId = BUILD.adUnit || TEST_INTERSTITIAL;
 
 let ready = false, loading = false, canRequest = false, privacyRequired = false;
-let lastShown = 0, breaks = 0, pending = null;
+let lastShown = 0, breaks = 0, pending = null, loadT = 0;
 
 export const adsEnabled = () => !!plugin;
 export const adsPrivacyOptionsRequired = () => privacyRequired;
@@ -34,27 +34,65 @@ export function showAdPrivacyOptions() { return plugin?.showPrivacyOptionsForm?.
 
 function finish() { const cb = pending; pending = null; if (cb) cb(); }
 
+// Why the last ad did not load. Shown in logcat, so "no ad" can be told apart from "no internet" / "app not approved".
+function note(where, e) { console.warn("[ads]", where, e?.code ?? "", e?.message || String(e)); }
+
 async function load() {
-  if (!plugin || !canRequest || ready || loading) return;
+  if (!started || ready || loading) return;
   loading = true;
   try { await plugin.prepareInterstitial({ adId, immersiveMode: true }); ready = true; }
-  catch { ready = false; setTimeout(load, 60000); }            // no fill / offline: try again in a minute
+  catch (e) { ready = false; note("interstitial", e); clearTimeout(loadT); loadT = setTimeout(load, 60000); }   // no fill / offline: try again in a minute
   loading = false;
 }
 
-export async function initAds() {
+// Consent + start-up. If the phone is offline when the app opens, Google's consent check fails; it used
+// to stay failed until the app was restarted. Now it is tried again: after 15 s, 30 s, 1 min … (max 5 min),
+// when the internet returns, when the app comes back to the front, and when a "watch ad" button is tapped.
+const K_OK = "neon_ads_ok";                   // Google allowed ads the last time it answered
+let consentDone = false, started = false, starting = null, tries = 0, retryT = 0, onReady = () => {};
+
+async function startSdk() {
+  if (!canRequest || started) return;
+  await plugin.initialize();
+  started = true;
+  load(); loadRewarded();
+}
+
+function start() {
+  if (!plugin || (consentDone && (started || !canRequest))) return Promise.resolve();
+  if (starting) return starting;
+  clearTimeout(retryT);
+  starting = (async () => {
+    try {
+      if (!consentDone) {
+        let info = await plugin.requestConsentInfo();
+        if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await plugin.showConsentForm();
+        privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
+        canRequest = info.canRequestAds !== false;
+        consentDone = true; tries = 0;
+        localStorage.setItem(K_OK, canRequest ? "1" : "0");
+      }
+      await startSdk();
+      onReady();
+    } catch (e) {                               // ads must never break the game
+      note("start", e);
+      // The answer from the last time still stands (Google keeps the player's choice on the phone).
+      if (!consentDone && localStorage.getItem(K_OK) === "1") { canRequest = true; await startSdk().catch(x => note("sdk", x)); }
+      retryT = setTimeout(start, Math.min(300000, 15000 * 2 ** tries++));
+    }
+  })().finally(() => { starting = null; });
+  return starting;
+}
+
+/** cb runs each time the ads have (re)started, so buttons can refresh. */
+export async function initAds(cb) {
   if (!plugin) return;
-  try {
-    plugin.addListener("interstitialAdDismissed", () => { ready = false; finish(); load(); });
-    plugin.addListener("interstitialAdFailedToShow", () => { ready = false; finish(); load(); });
-    let info = await plugin.requestConsentInfo();
-    if (info.isConsentFormAvailable && info.status === "REQUIRED") info = await plugin.showConsentForm();
-    privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
-    canRequest = info.canRequestAds !== false;
-    if (!canRequest) return;
-    await plugin.initialize();
-    load(); loadRewarded();
-  } catch { /* ads must never break the game */ }
+  onReady = cb || onReady;
+  plugin.addListener("interstitialAdDismissed", () => { ready = false; finish(); load(); });
+  plugin.addListener("interstitialAdFailedToShow", () => { ready = false; finish(); load(); });
+  window.addEventListener("online", () => { start(); load(); loadRewarded(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { start(); load(); loadRewarded(); } });
+  await start();
 }
 
 // ── Rewarded ads (the player chooses to watch one for hints or coins) ────────
@@ -64,12 +102,16 @@ const rewardedId = BUILD.rewardedUnit || TEST_REWARDED;
 export const REWARD_CAPS = { hints: 10, coins: 5 };                   // rewarded ads per day, per kind
 let rwReady = false, rwLoading = false;
 
-async function loadRewarded() {
-  if (!plugin || !canRequest || rwReady || rwLoading) return;
+let rwWait = null, rwT = 0;
+function loadRewarded() {
+  if (!started || rwReady) return Promise.resolve();
+  if (rwLoading) return rwWait;
   rwLoading = true;
-  try { await plugin.prepareRewardVideoAd({ adId: rewardedId, immersiveMode: true }); rwReady = true; }
-  catch { rwReady = false; setTimeout(loadRewarded, 60000); }
-  rwLoading = false;
+  rwWait = plugin.prepareRewardVideoAd({ adId: rewardedId, immersiveMode: true })
+    .then(() => { rwReady = true; })
+    .catch(e => { rwReady = false; note("rewarded", e); clearTimeout(rwT); rwT = setTimeout(loadRewarded, 60000); })
+    .finally(() => { rwLoading = false; });
+  return rwWait;
 }
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -86,8 +128,11 @@ export function rewardsLeft(kind) { return Math.max(0, REWARD_CAPS[kind] - (rwSt
  * "closed" (left early: no reward) or "unavailable" (no ad loaded / offline).
  */
 export async function showRewarded(kind) {
-  if (!plugin || !canRequest) return "unavailable";
-  if (!rwReady) { loadRewarded(); return "unavailable"; }
+  if (!plugin) return "unavailable";
+  if (!rwReady) {                              // not loaded yet: try now, wait up to 8 s
+    await Promise.race([start().then(loadRewarded), new Promise(r => setTimeout(r, 8000))]);
+    if (!rwReady) return "unavailable";
+  }
   rwReady = false;
   let result = "closed";
   try {

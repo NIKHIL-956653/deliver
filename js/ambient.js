@@ -17,6 +17,8 @@
 // Same contract as the older modules: fixed canvas at z-index -1, start/stop,
 // gfx-tier aware counts, and the loop parks itself when the tab is hidden.
 
+import { reduceMotion } from "./movemark.js";
+
 const canvas = document.createElement("canvas");
 const ctx = canvas.getContext("2d");
 let raf = 0;
@@ -48,7 +50,10 @@ function resize() {
   canvas.height = Math.round(innerHeight * d);
   ctx.setTransform(d, 0, 0, d, 0, 0);
 }
-window.addEventListener("resize", () => { if (mode) resize(); });
+window.addEventListener("resize", () => { if (mode) { resize(); if (still) draw(); } });
+
+// Reduce motion: the default theme shows its night sky as a still picture, without meteors.
+let still = false;
 
 /* ── spawners ─────────────────────────────────────────────────────────────── */
 
@@ -250,7 +255,7 @@ function draw() {
   else if (mode) drawScene(mode, innerWidth, innerHeight, performance.now() - t0);
 
   ctx.globalAlpha = 1;
-  raf = requestAnimationFrame(draw);
+  if (!still) raf = requestAnimationFrame(draw);
 }
 
 function drawScene(m, W, H, t) {
@@ -305,12 +310,14 @@ export function startAmbient(m) {
   mode = m;
   resize();
   parts = Array.from({ length: tierCount(COUNT[m]) }, () => SPAWN[m](false));
+  still = m === "meteors" && reduceMotion();
+  if (still) { parts = parts.filter(p => p.star); draw(); return; }
   raf = requestAnimationFrame(draw);
 }
 
 export function stopAmbient() {
   cancelAnimationFrame(raf);
-  raf = 0; mode = null; parts = [];
+  raf = 0; mode = null; parts = []; still = false;
   flash = 0; boltLife = 0; boltPts = null;
   if (canvas.parentElement) ctx.clearRect(0, 0, innerWidth, innerHeight);
   canvas.remove();
@@ -331,7 +338,7 @@ export function triggerLightning() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!mode) return;
+  if (!mode || still) return;
   if (document.hidden) cancelAnimationFrame(raf);
   else raf = requestAnimationFrame(draw);
 });

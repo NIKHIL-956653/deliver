@@ -264,7 +264,7 @@ export const SAGA_LEVELS = [
     {
         id: 2,
         name: "Corridor War",
-        description: "Three rows, one wall, one gap. No room to hide!",
+        description: "Three lanes, one wall, one gap. No room to hide!",
         rows: 3, cols: 7,
         blockedCells: [
             [3, 0], [3, 2]   // wall at x=3, gap at y=1
@@ -954,7 +954,7 @@ export const SAGA_LEVELS = [
     {
         id: 17,
         name: "The Spine",
-        description: "Nine cells wide, three rows deep. The longest fight of your life!",
+        description: "Nine cells long, three lanes across. The longest fight of your life!",
         rows: 3, cols: 9,
         blockedCells: [],
         presetOrbs: [
@@ -986,7 +986,7 @@ export const SAGA_LEVELS = [
     {
         id: 18,
         name: "The Battleship",
-        description: "Five rows, nine columns. A wide open sea — perfect for sweeping chain reactions!",
+        description: "A wide open sea, perfect for sweeping chain reactions!",
         rows: 5, cols: 9,
         blockedCells: [],
         presetOrbs: [
@@ -2321,7 +2321,7 @@ export const SAGA_LEVELS = [
     {
         id: 55,
         name: "Sniper Alley",
-        description: "Long horizontal lanes. Reactions will travel at breakneck speeds.",
+        description: "Long, straight lanes. Reactions will travel at breakneck speeds.",
         rows: 5, cols: 9,
         blockedCells: [
             [1,1],[2,1],[4,1],[5,1],[7,1],
@@ -2721,7 +2721,7 @@ export const SAGA_LEVELS = [
     {
         id: 65,
         name: "The Pipeline",
-        description: "Three rows. No cover. Push straight through!",
+        description: "Three lanes. No cover. Push straight through!",
         rows: 3, cols: 9,
         blockedCells: [],
         presetOrbs: [
@@ -2949,7 +2949,7 @@ export const SAGA_LEVELS = [
     {
         id: 71,
         name: "The Corridor",
-        description: "Three pillars block the path. Navigate through top and bottom gaps!",
+        description: "Three pillars block the path. Navigate through the gaps on both sides!",
         rows: 5, cols: 10,
         blockedCells: [
             [2,1],[2,2],[2,3],
@@ -4258,7 +4258,7 @@ export const SAGA_LEVELS = [
 export const BLISS_LEVELS = [];
 
 // The five "Test" showcase levels (ids 901-905) are left out of builds that set
-// hideTestLevels (the Google Play release). Saga then starts at Level 1 proper.
+// hideTestLevels (all of them today). Saga then starts at Level 1 proper.
 export const TEST_LEVEL_COUNT = (() => {
     const isTest = l => l.id >= 901 && l.id <= 905;
     if (typeof window !== "undefined" && window.NEON_BUILD?.hideTestLevels) {

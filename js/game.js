@@ -14,7 +14,6 @@ import { recordGameEnd, tryUnlockAchievement, loadData, saveTheme, getSavedTheme
          saveBlastSkin, getSavedBlastSkin,
          getCoins, addCoins, spendCoins,
          canClaimDailyCoins, claimDailyCoins,
-         saveColorblindMode, getColorblindMode,
          saveReplay, getReplays, deleteReplay } from "./storage.js";
 import { SAGA_LEVELS, TEST_LEVEL_COUNT } from "./levels.js";
 import { initColorWheel } from "./colorwheel.js";
@@ -32,17 +31,18 @@ import { ENEMY as BOSS_ENEMY, applyBoss, hasBoss, regenCores, destroyCapturedCor
 import { currentSeason, completeSeasonBoard, SEASON_AI_LABEL, BOARD_COINS, PACK_BONUS } from "./seasons.js";
 import { getGhost, saveGhost, encodeGhost, decodeGhost } from "./ghost.js";
 import { chainScore, gradeFor, submitWin, getRecords, scoreLineHTML, submitSurvival } from "./records.js";
-import { markAiMove, clearAiMark, markThreats, markTarget, clearMoveMarks, clearThreatMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
-import { startClip, stopClip, hasClip, dropClip, shareClip, currentClip,
+import { markTarget, clearMoveMarks, reduceMotion, setReduceMotion, applyReduceMotion } from "./movemark.js";
+import { startClip, stopClip, dropClip, shareClip, currentClip,
          clipsSupported, clipsEnabled, setClipsEnabled } from "./clip.js";
 import { remindersSupported, remindersEnabled, setReminders,
          refreshStreakReminder, nudgeIfAtRisk } from "./notify.js";
 // 🧪 VIRTUAL PVP · TESTING PHASE 1 — remove this import (and all online* hooks) at release
 import { initOnline, onlineActive, onlineMySlot, onlineSendMove, onlineLeave, onlineTurnChanged } from "./online.js";
 window.neonTrack = track;
-import { isPremium, onEntitlementChange, refreshEntitlement, purchasePremium, restorePurchases,
-         getOfferings, isMockBilling, setMockPremium, getOwnedSkins, addOwnedSkin,
-         canUseTheme, canUseOrbSkin, canUseBlastSkin, PREMIUM_BENEFITS, COIN_SKINS } from "./premium.js";
+import { owns, grant, canUse, sampling, sampleAvailable, startSample, markSamplePlayed, settleSamples, PRICES } from "./unlocks.js";
+import { openUnlock, closeUnlock, levelPreview, toast } from "./unlocksheet.js";
+import { CHAPTER, STARS_TO_OPEN, sagaProgress, chapterOf, chapterCount, chapterRange, chapterStars, chapterOpen,
+         levelOpen, nextLevel, fitLevelToScreen, testAllOpen } from "./saga.js";
 import { submitScore, fetchLeaderboard, LEADERBOARD_ENABLED } from "./leaderboard.js";
 import { initMatrix, drawMatrix, stopMatrix, triggerMatrixFlash, matrixSettings, setMatrixGlow } from "./matrix.js";
 import { initMagma, drawMagma, stopMagma, magmaSettings as lavaRainSettings } from "./magma.js";
@@ -73,8 +73,7 @@ let rows = 9, cols = 9, players = [], playerTypes = [];
 let current = 0, board = [], playing = true, firstMove = [], history = [];
 let scores = [], movesMade = 0, mode = "normal", timer = null;
 let timeLimit = 120, timeLeft = timeLimit;
-// Play build starts each match with 3 hints; website + tester builds keep 1000 for testing.
-const START_HINTS = (window.NEON_BUILD || {}).lockLevels ? 3 : 1000;
+const START_HINTS = 3;             // every match, every build; "+3 hints" when they run out
 let aiTimeout = null, hintsRemaining = START_HINTS, lastMove = null;
 let aiWorker = null, aiMoveId = 0;
 let aiCrashes = 0;           // AI thread crashes this session: 2 fresh threads, then main-thread AI
@@ -94,7 +93,7 @@ let matchGen = 0;
 const aiWatchdogMs = () => Math.round(5000 + rows * cols * 70);
 let aiWatchdog = 0;
 let hintJob = null;          // 💡 search running in its own worker (see useHint)
-function newMatchGen() { stopCelebration(); matchGen++; matchBestChain = 0; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
+function newMatchGen() { stopCelebration(); matchGen++; matchBestChain = 0; clearMoveMarks(); document.getElementById("aiMoveLog")?.classList.remove("show"); queuedTap = null; resolving = false; clearTimeout(aiWatchdog); cancelHint(); gpu?.clearFlights?.(); }
 let replayCurrentId = null;  // id of the replay being watched (for Restart)
 let turnsSinceHint = 0;      // adaptive: how long since the player last asked for help
 let lastNudgeTurn = -99;     // adaptive: avoid nagging every turn
@@ -164,25 +163,23 @@ function init() {
 
   document.getElementById("lcNext")?.addEventListener("click", () => {
     hideLevelComplete();
-    sagaCurrentLevel = Math.min(sagaCurrentLevel + 1, SAGA_LEVELS.length - 1);
-    adBreak(() => resetGame());
+    goNextLevel();
   });
   document.getElementById("lcRetry")?.addEventListener("click", () => { hideLevelComplete(); adBreak(() => resetGame()); });
   document.getElementById("lcMenu")?.addEventListener("click", () => { hideLevelComplete(); backToMenu(); });
 
   document.getElementById("modalNextBtn")?.addEventListener("click", () => {
-    sagaCurrentLevel = Math.min(sagaCurrentLevel + 1, SAGA_LEVELS.length - 1);
     closeModal();
-    adBreak(() => resetGame());
+    goNextLevel();
   });
 
   modalSkipBtn?.addEventListener("click", () => {
     closeModal();
-    showInterstitialAd(() => skipSagaLevel());
+    skipSagaLevel();
   });
 
   document.getElementById("sagaSkipBtn")?.addEventListener("click", () => {
-    showInterstitialAd(() => skipSagaLevel());
+    skipSagaLevel();
   });
 
   document.getElementById("dailyChallengeBtn")?.addEventListener("click", startDailyChallenge);
@@ -227,14 +224,14 @@ function init() {
 
   // Also open achievements from menu footer via a shortcut on the stats modal
   // Orb skin: load saved + render selector
+  if (!getSavedMatch()) endSamples(true);                        // app closed after a sampled game had ended
   const savedSkin = getSavedSkin();
   const skinExists = SKINS.some(s => s.id === savedSkin);        // retired skins fall back cleanly
-  if (savedSkin && savedSkin !== "default" && skinExists && canUseOrbSkin(savedSkin)) document.body.classList.add(savedSkin);
+  if (savedSkin && savedSkin !== "default" && skinExists && canUse("orb", savedSkin)) document.body.classList.add(savedSkin);
   else if (savedSkin && savedSkin !== "default") saveSkin("default");
-  if (!canUseBlastSkin(getSavedBlastSkin())) saveBlastSkin("default");
-  renderSkinSelector();
-  renderBlastSkinSelector();
-  initPremiumUI();
+  if (!canUse("blast", getSavedBlastSkin())) saveBlastSkin("default");
+  paintLocks();
+  initSettingsUI();
 
   window.addEventListener("resize", refitBoard);
 
@@ -263,8 +260,8 @@ function init() {
 
   if (savedTheme) {
     const known = savedTheme === "default" || THEME_IDS.includes(savedTheme);   // retired theme → Neon
-    const t = known && canUseTheme(savedTheme) ? savedTheme : "default";
-    if (!known) saveTheme("default");
+    const t = known && canUse("theme", savedTheme) ? savedTheme : "default";
+    if (t !== savedTheme) saveTheme("default");
     applyTheme(t);
     if (themeSelect) themeSelect.value = t;
     if (sidebarThemeSelect) sidebarThemeSelect.value = t;
@@ -403,24 +400,16 @@ function init() {
   });
   // ─────────────────────────────────────────────────────────────────────────
 
-  // ── COLORBLIND MODE ────────────────────────────────────────────────────────
-  const cbToggle = document.getElementById("colorblindToggle");
-  if (getColorblindMode()) {
-    document.body.classList.add("colorblind-mode");
-    if (cbToggle) cbToggle.textContent = "COLORBLIND: ON";
-    if (cbToggle) cbToggle.classList.add("active");
+  // Choices that used to fall back to their defaults after a restart.
+  for (const [id, key] of [["sagaAiDifficultySelect", "neon_saga_ai"], ["aiSpeedSelect", "neon_ai_speed"]]) {
+    const sel = document.getElementById(id), saved = localStorage.getItem(key);
+    if (!sel) continue;
+    if (saved && [...sel.options].some(o => o.value === saved)) { sel.value = saved; sel.dispatchEvent(new Event("change")); }
+    sel.addEventListener("change", () => localStorage.setItem(key, sel.value));
   }
-  cbToggle?.addEventListener("click", () => {
-    const on = document.body.classList.toggle("colorblind-mode");
-    cbToggle.textContent = on ? "COLORBLIND: ON" : "COLORBLIND: OFF";
-    cbToggle.classList.toggle("active", on);
-    saveColorblindMode(on);
-    paintAll(); // re-render orbs with/without patterns
-  });
-  // ─────────────────────────────────────────────────────────────────────────
 }
 
-// ── PREMIUM ───────────────────────────────────────────────────────────────────
+// ── THEMES, LOCKS, SETTINGS ───────────────────────────────────────────────────────────────────
 // Every theme the game knows. Adding one = a body class here, CSS, a swatch in
 // index.html, and (optionally) an ambient canvas in applyTheme().
 // Dec 2026: Cyber, Minimal, Flatline, Clockwork, Wood, Metal, CRT Arcade and
@@ -433,39 +422,98 @@ const THEME_IDS = [
 function currentThemeId() {
   return THEME_IDS.find(c => document.body.classList.contains(c)) || "default";
 }
-// Apply a theme if allowed, else show the paywall. Returns true when applied.
+// Apply a theme if the player may use it, else show the unlock sheet. Returns true when applied.
 function tryTheme(t) {
-  if (!canUseTheme(t)) { openPaywall("theme", t); return false; }
-  applyTheme(t);
-  saveTheme(t);
+  if (!canUse("theme", t)) { openItemSheet("theme", t); return false; }
+  setTheme(t);
   return true;
 }
-
-function paintPremiumLocks() {
-  const prem = isPremium();
-  document.querySelectorAll(".theme-sw").forEach(s => s.classList.toggle("locked", !canUseTheme(s.dataset.theme)));
-  document.body.classList.toggle("is-premium", prem);
-  const badge = document.getElementById("premiumBadge");
-  if (badge) { badge.textContent = prem ? "★ PREMIUM" : "★ Go Premium"; badge.classList.toggle("on", prem); }
-  const devT = document.getElementById("devPremiumToggle");
-  if (devT) { devT.textContent = prem ? "PREMIUM (TEST): ON" : "PREMIUM (TEST): OFF"; devT.classList.toggle("active", prem); }
+function setTheme(t) {
+  applyTheme(t);
+  saveTheme(t);
+  for (const id of ["themeSelect", "sidebarThemeSelect"]) { const sel = document.getElementById(id); if (sel) sel.value = t; }
+  paintLocks();
 }
 
-function initPremiumUI() {
-  // Dev toggle only where there is no real billing (web / localhost)
-  const devWrap = document.getElementById("devPremiumWrap");
-  if (devWrap) devWrap.style.display = isMockBilling() && !BUILD.noAds ? "" : "none";
-  if (BUILD.noAds) { const b = document.getElementById("premiumBadge"); if (b) b.style.display = "none"; }
-  // Pre-release: hide what isn't finished. Ranks (online leaderboard) everywhere;
-  // the test-only online rooms inside the Android app.
+// ── LOCKED THEMES AND SKINS ───────────────────────────────────────────────────
+// kind: "theme" | "orb" | "blast". See unlocks.js for the rules (one free game each, or coins).
+const themeName = id => document.querySelector(`#sidebarThemeSelect option[value="${id}"]`)?.textContent || id;
+const orbDef = id => SKINS.find(s => s.id === id);
+const blastDef = id => BLAST_SKINS.find(s => s.id === id);
+const itemName = (kind, id) => kind === "theme" ? `${themeName(id)} theme` : kind === "orb" ? `${orbDef(id)?.label} orbs` : `${blastDef(id)?.label} blast`;
+const itemPrice = (kind, id) => kind === "orb" ? orbDef(id).coinPrice : PRICES[kind];
+const itemNow = kind => kind === "theme" ? currentThemeId() : kind === "orb" ? getSavedSkin() : getSavedBlastSkin();
+function useItem(kind, id) { if (kind === "theme") setTheme(id); else if (kind === "orb") applySkin(id); else applyBlastSkin(id); }
+
+function openItemSheet(kind, id) {
+  const free = sampleAvailable(kind, id);
+  const inGame = playing && document.getElementById("gameView")?.classList.contains("active");
+  track("unlock_sheet", { kind, id, free });
+  openUnlock({
+    icon: kind === "theme" ? "🎨" : kind === "orb" ? orbDef(id).preview : blastDef(id).preview,
+    title: itemName(kind, id),
+    note: free ? `Try it free for one game. After that it locks again.` : "You have used the free game. Unlock it to keep it.",
+    price: itemPrice(kind, id), coins: getCoins(),
+    tryLabel: inGame ? "▶ Try free in this game" : "▶ Try free for 1 game",
+    onTry: free ? () => {
+      if (!startSample(kind, id, itemNow(kind))) return;
+      track("sample_start", { kind, id });
+      useItem(kind, id);
+      toast(`${itemName(kind, id)}: free for ${inGame ? "this" : "your next"} game`);
+    } : null,
+    onBuy: () => {
+      if (!spendCoins(itemPrice(kind, id))) return;
+      grant(kind, id); updateCoinDisplay(); useItem(kind, id);
+      track("item_buy", { kind, id });
+      toast(`🔓 ${itemName(kind, id)} is yours`);
+    },
+  });
+}
+// A sampled game has ended: put the player's own look back.
+function endSamples(quiet = false) {
+  const ended = settleSamples();
+  for (const { kind, id, prev } of ended) {
+    if (quiet) {                                 // start-up: only the saved choice changes, nothing is drawn yet
+      if (kind === "theme" && getSavedTheme() === id) saveTheme(prev);
+      if (kind === "orb" && getSavedSkin() === id) saveSkin(prev);
+      if (kind === "blast" && getSavedBlastSkin() === id) saveBlastSkin(prev);
+    } else if (itemNow(kind) === id) useItem(kind, prev);
+  }
+  if (!ended.length) return;
+  paintLocks();
+  if (!quiet) toast(`🔒 Free game over: ${ended.map(e => itemName(e.kind, e.id)).join(", ")}. Unlock in Settings.`);
+}
+function paintLocks() {
+  document.querySelectorAll(".theme-sw").forEach(s => {
+    const id = s.dataset.theme, lock = !canUse("theme", id);
+    s.classList.toggle("locked", lock);
+    s.classList.toggle("sample", sampling("theme", id));
+    let tag = s.querySelector(".sw-tag");
+    if (!tag) { tag = document.createElement("span"); tag.className = "sw-tag"; s.appendChild(tag); }
+    tag.textContent = sampling("theme", id) ? "1 game" : !lock ? "" : sampleAvailable("theme", id) ? "Try free" : `🪙 ${PRICES.theme}`;
+  });
+  renderSkinSelector();
+  renderBlastSkinSelector();
+}
+
+function initSettingsUI() {
+  // Tester app only: open every level, add coins.
+  const tw = document.getElementById("testingWrap");
+  if (tw && BUILD.tester) {
+    tw.style.display = "";
+    const b = document.getElementById("testOpenToggle");
+    const paintT = () => { b.textContent = testAllOpen() ? "OPEN ALL LEVELS: ON" : "OPEN ALL LEVELS: OFF"; b.classList.toggle("active", testAllOpen()); };
+    b.addEventListener("click", () => { localStorage.setItem("neon_test_open", testAllOpen() ? "0" : "1"); paintT(); updateMenuCards(); });
+    document.getElementById("testCoinsBtn")?.addEventListener("click", () => { addCoins(500); updateCoinDisplay(); paintLocks(); });
+    paintT();
+  }
+  // Not finished yet, hidden everywhere: ranks (online leaderboard).
   const lb = document.getElementById("leaderboardBtn"); if (lb && RANKS_HIDDEN) lb.style.display = "none";
-  if (BUILD.noAds) { const v = document.getElementById("vpvpBtn"); if (v) v.style.display = "none"; }
-  document.getElementById("devPremiumToggle")?.addEventListener("click", () => setMockPremium(!isPremium()));
   // Board style: wireframe (default, theme shows through) or tiles
   const bsKey = "neon_board_style";
   const applyBoardStyle = s => { document.body.classList.toggle("board-wire", s !== "tiles"); localStorage.setItem(bsKey, s); document.querySelectorAll(".chips[data-for=boardStyle] .chip").forEach(ch => ch.classList.toggle("active", ch.dataset.value === s)); gpu?.applyTheme(); refitBoard(); };
   applyBoardStyle(localStorage.getItem(bsKey) || "tiles");   // default: the original tile board; "wire" is the optional lines look
-  document.querySelectorAll(".chips[data-for=gfxTier] .chip").forEach(ch => ch.addEventListener("click", () => { localStorage.setItem(GFX_KEY, ch.dataset.value); applyGfx(); perfTourAdvance(); }));
+  document.querySelectorAll(".chips[data-for=gfxTier] .chip").forEach(ch => ch.addEventListener("click", () => { localStorage.setItem(GFX_KEY, ch.dataset.value); applyGfx(); }));
   const bsEl = document.getElementById("blastSpeed"), bsVal = document.getElementById("blastSpeedVal");
   if (bsEl) {
     bsEl.value = blastSpeed(); bsVal.textContent = blastSpeed() + "%";
@@ -478,12 +526,6 @@ function initPremiumUI() {
     cgEl.value = cellGap(); cgVal.textContent = cellGap() + "px";
     cgEl.addEventListener("input", () => { localStorage.setItem(GAP_KEY, cgEl.value); cgVal.textContent = cgEl.value + "px"; applyCellGap(parseInt(cgEl.value, 10)); });
   }
-  document.getElementById("sidebarToggle")?.addEventListener("click", () => setTimeout(perfTourOnSettingsOpen, 350));
-  document.getElementById("menuSettingsBtn")?.addEventListener("click", () => setTimeout(perfTourOnSettingsOpen, 350));
-  document.getElementById("closeSidebar")?.addEventListener("click", perfTourEnd);
-  document.getElementById("themeSwatches")?.addEventListener("click", () => setTimeout(perfTourEnd, 400));
-  document.getElementById("perfNoteClose")?.addEventListener("click", dismissPerfNote);
-  document.getElementById("perfNoteOpen")?.addEventListener("click", () => { dismissPerfNote(); document.getElementById("sidebarToggle")?.click(); });
   applyGfx();
   document.querySelectorAll(".chips[data-for=boardStyle] .chip").forEach(ch => ch.addEventListener("click", () => applyBoardStyle(ch.dataset.value)));
   // Phones: default to the tall 6×9 board (fills a portrait screen, ~45% bigger cells than 9×9)
@@ -495,18 +537,12 @@ function initPremiumUI() {
   document.getElementById("seasonBtn")?.addEventListener("click", openSeasonModal);
   updateSeasonButton();
   updateGoalsButton();
-  // Reduce motion: still last-move marker, no screen shake / flash / board pulse.
+  // Reduce motion: no meteors, no screen shake / flash / board pulse.
   applyReduceMotion();
-  const atb = document.getElementById("aiThinkingToggle");
-  if (atb) {
-    const paintAT = () => { const on = showAiThinking(); atb.textContent = on ? "SHOW AI THREATS: ON" : "SHOW AI THREATS: OFF"; atb.classList.toggle("active", on); };
-    atb.addEventListener("click", () => { localStorage.setItem(AI_THINK_KEY, showAiThinking() ? "0" : "1"); paintAT(); });
-    paintAT();
-  }
   const rmb = document.getElementById("reduceMotionToggle");
   if (rmb) {
     const paintRM = () => { rmb.textContent = reduceMotion() ? "REDUCE MOTION: ON" : "REDUCE MOTION: OFF"; rmb.classList.toggle("active", reduceMotion()); };
-    rmb.addEventListener("click", () => { setReduceMotion(!reduceMotion()); paintRM(); });
+    rmb.addEventListener("click", () => { setReduceMotion(!reduceMotion()); paintRM(); applyTheme(currentThemeId()); });
     paintRM();
   }
   const hb = document.getElementById("hapticsToggle");
@@ -549,68 +585,6 @@ function initPremiumUI() {
     cb.addEventListener("click", () => { setClipsEnabled(!clipsEnabled()); paintC(); });
     paintC();
   }
-  document.getElementById("premiumBadge")?.addEventListener("click", () => { if (!isPremium()) openPaywall("menu"); });
-  document.getElementById("paywallClose")?.addEventListener("click", closePaywall);
-  document.getElementById("paywallBackdrop")?.addEventListener("click", closePaywall);
-  document.getElementById("paywallRestore")?.addEventListener("click", async () => {
-    const r = await restorePurchases();
-    postInfoMsg(r?.ok ? "✓ Premium restored" : "No purchase found", r?.ok ? "#00ffcc" : "#ff8800", 2500);
-    if (r?.ok) closePaywall();
-  });
-  document.getElementById("paywallBuy")?.addEventListener("click", async () => {
-    const plan = document.querySelector(".pw-plan.active")?.dataset.plan || "monthly";
-    const btn = document.getElementById("paywallBuy");
-    btn.disabled = true; btn.textContent = "…";
-    const r = await purchasePremium(plan);
-    track(r?.ok ? "purchase_success" : "purchase_fail", { plan, reason: _paywallPending?.reason });
-    btn.disabled = false; btn.textContent = "Start Premium";
-    if (r?.ok) { closePaywall(); postInfoMsg("★ Welcome to Premium!", "#ffd700", 3000); }
-  });
-  document.querySelectorAll(".pw-plan").forEach(p => p.addEventListener("click", () => {
-    document.querySelectorAll(".pw-plan").forEach(x => x.classList.toggle("active", x === p));
-  }));
-  const list = document.getElementById("paywallBenefits");
-  if (list) list.innerHTML = PREMIUM_BENEFITS.map(b => `<li><span>${b.icon}</span>${b.text}</li>`).join("");
-
-  onEntitlementChange(prem => {
-    paintPremiumLocks();
-    renderSkinSelector();
-    renderBlastSkinSelector();
-    if (!prem) {                                  // subscription lapsed → back to free defaults
-      if (!canUseTheme(currentThemeId())) tryTheme("default");
-      if (!canUseOrbSkin(getSavedSkin())) applySkin("default");
-      if (!canUseBlastSkin(getSavedBlastSkin())) applyBlastSkin("default");
-    }
-  });
-  paintPremiumLocks();
-  refreshEntitlement();                           // async: native shell answers here on Android
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshEntitlement(); });
-}
-
-let _paywallPending = null;
-async function openPaywall(reason = "menu", itemId = "") {
-  _paywallPending = { reason, itemId };
-  track("paywall_open", { reason, item: itemId });
-  const sheet = document.getElementById("paywallSheet");
-  if (!sheet) return;
-  const title = document.getElementById("paywallTitle");
-  if (title) title.textContent = reason === "theme" ? "Unlock every theme" : reason === "skin" ? "Unlock every skin" : "Go Premium";
-  const offers = await getOfferings();
-  const wrap = document.getElementById("paywallPlans");
-  if (wrap) wrap.innerHTML = offers.map((o, i) => `
-    <button type="button" class="pw-plan${i === offers.length - 1 ? " active" : ""}" data-plan="${o.id}">
-      <span class="pw-plan-title">${o.title}</span><span class="pw-plan-price">${o.price}</span>${o.badge ? `<span class="pw-badge">${o.badge}</span>` : ""}
-    </button>`).join("");
-  wrap?.querySelectorAll(".pw-plan").forEach(p => p.addEventListener("click", () => {
-    wrap.querySelectorAll(".pw-plan").forEach(x => x.classList.toggle("active", x === p));
-  }));
-  sheet.classList.add("active");
-  document.getElementById("paywallBackdrop")?.classList.add("active");
-}
-function closePaywall() {
-  document.getElementById("paywallSheet")?.classList.remove("active");
-  document.getElementById("paywallBackdrop")?.classList.remove("active");
-  _paywallPending = null;
 }
 
 function openSidebar() {
@@ -697,6 +671,7 @@ function startGame() {
 
 function backToMenu() {
   newMatchGen();
+  if (!getSavedMatch()) endSamples();             // left mid-game: the free game continues with "Resume"
   if (onboarding) { finishOnboarding(true); document.getElementById("onboardCard")?.style.setProperty("display", "none"); }
   customLayout = null;
   onlineLeave();                                 // 🧪 vpvp: no-op unless in a room
@@ -732,6 +707,7 @@ function backToMenu() {
   clearTimeout(aiTimeout);
   stopTimer();
   closeModal();
+  closeUnlock();
   updateDailyUI();
   updateXPBar();
   updateMenuHints();
@@ -753,14 +729,6 @@ function setupPlayers(count) {
   useMenuRoster();
   buildPlayerSettings(count, players, playerTypes, () => {}, () => {}, current);
   menuPlayers = players; menuTypes = playerTypes;
-  applyCrowdRules();
-}
-
-// With five or more seats, colour alone stops being readable — every orb wears
-// its owner's shape from here on, whatever the accessibility setting says.
-function applyCrowdRules() {
-  document.body.classList.toggle("many-players", players.length >= 5);
-  if (gpu) gpu.refreshAll();
 }
 
 // Each player needs room to breathe; nine cells a head is the floor. Returns the
@@ -1074,11 +1042,12 @@ function getNextClosestAchievement() {
 
 // ── MENU CARD SUBTITLES + SMART CTA ──────────────────────────────────────────
 function updateMenuCards() {
-  const saved = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
-  const stars = Object.values(getAllLevelStars()).reduce((a, b) => a + b, 0);
+  const allStars = getAllLevelStars(), next = nextLevel(allStars);
+  const played = Object.keys(allStars).length > 0;
+  const stars = Object.values(allStars).reduce((a, b) => a + b, 0);
   const sagaSub = document.getElementById("mcSubSaga");
-  if (sagaSub) sagaSub.textContent = saved > 0
-    ? `Level ${Math.min(saved + 1, SAGA_LEVELS.length)} / ${SAGA_LEVELS.length}${stars ? ` · ⭐ ${stars}` : ""}`
+  if (sagaSub) sagaSub.textContent = played && next >= 0
+    ? `Level ${next + 1} / ${SAGA_LEVELS.length} · ⭐ ${stars}`
     : `${SAGA_LEVELS.length} levels`;
   const normalSub = document.getElementById("mcSubNormal");
   const wins = Object.values(loadData().stats.wins).reduce((a, b) => a + b, 0);
@@ -1093,7 +1062,7 @@ function updateMenuCards() {
   if (av) { const col = document.getElementById("sagaPlayerColor")?.value || players[0]?.color; if (col) { av.style.background = col; av.style.boxShadow = `0 0 12px ${col}`; } }
   const start = document.getElementById("startGameBtn");
   if (start) start.textContent = mode === "saga"
-    ? (saved > 0 && saved < SAGA_LEVELS.length ? `▶ CONTINUE · LEVEL ${saved + 1}` : "▶ PLAY SAGA")
+    ? (played && next >= 0 ? `▶ CONTINUE · LEVEL ${next + 1}` : "▶ PLAY SAGA")
     : mode === "timeAttack" ? "▶ START TIME ATTACK" : "▶ START GAME";
 }
 
@@ -1138,7 +1107,7 @@ const HALT_SEASONS = true;  // Seasonal Pack (Winter Pack etc.): menu button rem
 document.body.classList.toggle("halt-puzzle", HALT_PUZZLE);
 document.body.classList.toggle("halt-blitz", HALT_BLITZ);
 initColorWheel();
-initAds().then(() => {                              // Play app only; no-op elsewhere
+initAds(() => {                                     // Play app only; no-op elsewhere
   syncAdCoinButtons();
   const sec = document.getElementById("adPrivacySection");
   if (sec && adsPrivacyOptionsRequired()) sec.style.display = "";
@@ -1408,7 +1377,7 @@ function openAchievementModal() {
 const SKINS = ORB_SKIN_DEFS;
 
 function applySkin(skinId) {
-  if (!canUseOrbSkin(skinId)) { if (!COIN_SKINS) openPaywall("skin", skinId); return; }
+  if (!canUse("orb", skinId)) { openItemSheet("orb", skinId); return; }
   document.body.classList.remove(...SKINS.map(s => s.id).filter(id => id !== "default"));
   if (skinId && skinId !== "default") document.body.classList.add(skinId);
   saveSkin(skinId);
@@ -1417,43 +1386,22 @@ function applySkin(skinId) {
   renderSkinSelector(); // refresh active state
 }
 
-function renderSkinSelector() {
-  const container = document.getElementById("skinSelector");
+function renderItemButtons(containerId, kind, items, equip) {
+  const container = document.getElementById(containerId);
   if (!container) return;
-  const currentSkin = getSavedSkin();
-  const coins = getCoins();
-  const prem = isPremium() && !COIN_SKINS;          // Play build: skins are bought with coins
-  container.innerHTML = "";
-  SKINS.forEach(s => {
-    const owned = s.coinPrice === 0 || prem || getOwnedSkins().includes(s.id);
-    const canAfford = coins >= s.coinPrice;
-    const isActive = s.id === currentSkin;
-    const btn = document.createElement("button");
+  const now = itemNow(kind);
+  container.replaceChildren(...items.map(s => {
+    const btn = document.createElement("button"), open = canUse(kind, s.id);
     btn.type = "button";
-    if (isActive) {
-      btn.className = "skin-btn active";
-      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}<br><span class="skin-tag on">Equipped</span>`;
-    } else if (owned) {
-      btn.className = "skin-btn";
-      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}${prem && s.coinPrice && !BUILD.noAds ? '<br><span class="skin-tag">★ Premium</span>' : ""}`;
-      btn.addEventListener("click", () => applySkin(s.id));
-    } else if (canAfford) {
-      btn.className = "skin-btn coin-buy";
-      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}<br><span class="skin-buy-price">🪙 ${s.coinPrice} · Buy</span>`;
-      btn.addEventListener("click", () => {
-        if (spendCoins(s.coinPrice)) { addOwnedSkin(s.id); applySkin(s.id); updateCoinDisplay(); }
-      });
-    } else {
-      btn.className = "skin-btn locked";
-      btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}<br><span class="skin-tag">🪙 ${s.coinPrice}${COIN_SKINS ? "" : " or ★"}</span>`;
-      btn.addEventListener("click", () => {
-        if (!COIN_SKINS) { openPaywall("skin", s.id); return; }
-        postInfoMsg(`🪙 ${s.coinPrice - coins} more coins needed for ${s.label}`, "#ffd700", 2600);
-      });
-    }
-    container.appendChild(btn);
-  });
+    btn.className = `skin-btn${s.id === now ? " active" : ""}${open ? "" : " locked"}`;
+    const tag = sampling(kind, s.id) ? "1 game" : s.id === now ? "Equipped" : open ? ""
+      : sampleAvailable(kind, s.id) ? "🔒 Try free" : `🔒 🪙 ${itemPrice(kind, s.id)}`;
+    btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}${tag ? `<br><span class="skin-tag${open ? " on" : ""}">${tag}</span>` : ""}`;
+    btn.addEventListener("click", () => equip(s.id));        // locked: equip() opens the unlock sheet
+    return btn;
+  }));
 }
+const renderSkinSelector = () => renderItemButtons("skinSelector", "orb", SKINS, applySkin);
 
 // ── BLAST SKINS ───────────────────────────────────────────────────────────────
 const BLAST_SKINS = [
@@ -1468,26 +1416,12 @@ const BLAST_SKINS = [
 ];
 
 function applyBlastSkin(skinId) {
-  if (!canUseBlastSkin(skinId)) { openPaywall("skin", skinId); return; }
+  if (!canUse("blast", skinId)) { openItemSheet("blast", skinId); return; }
   saveBlastSkin(skinId);
   renderBlastSkinSelector();
 }
 
-function renderBlastSkinSelector() {
-  const container = document.getElementById("blastSkinSelector");
-  if (!container) return;
-  const current = getSavedBlastSkin();
-  container.innerHTML = "";
-  BLAST_SKINS.forEach(s => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    const locked = !canUseBlastSkin(s.id);
-    btn.className = `skin-btn${s.id === current ? " active" : ""}${locked ? " locked" : ""}`;
-    btn.innerHTML = `<span class="skin-preview">${s.preview}</span>${s.label}${locked ? '<br><span class="skin-tag">★ Premium</span>' : ""}`;
-    btn.addEventListener("click", () => applyBlastSkin(s.id));
-    container.appendChild(btn);
-  });
-}
+const renderBlastSkinSelector = () => renderItemButtons("blastSkinSelector", "blast", BLAST_SKINS, applyBlastSkin);
 
 function spawnBlast(x, y, color) {
   const skin = getSavedBlastSkin();
@@ -1526,12 +1460,17 @@ function setCellSize(c, r) {
   // Fit-screen boards and 3+ player matches use nearly all the room.
   const fill = (fitDims === `${c}x${r}` && (mode === "normal" || mode === "timeAttack")) || (players.length >= 3 && mode === "normal");
   document.body.classList.toggle("board-fill", fill);
-  const maxW = fill ? availW * 0.98 : shortSide < 720 ? availW * 0.9 : Math.min(availW * 0.9, shortSide * 0.68);
-  const maxH = fill ? availH * 0.97 : shortSide < 720 ? availH * 0.82 : Math.min(availH * 0.9, shortSide * 0.68);
+  // Phone held upright: nearly the full width; the bottom strip is for the 🔊 button.
+  const phone = shortSide < 720, tall = phone && window.innerHeight > window.innerWidth;
+  const maxW = fill || tall ? availW * 0.98 : phone ? availW * 0.9 : Math.min(availW * 0.9, shortSide * 0.68);
+  const maxH = fill ? availH * 0.97 : tall ? availH - 52 : phone ? availH * 0.82 : Math.min(availH * 0.9, shortSide * 0.68);
   let size = Math.floor(Math.min((maxW - gap * (c - 1)) / c, (maxH - gap * (r - 1)) / r));
   if (!isFinite(size) || size <= 0) size = 40;          // not laid out yet — fallback, refit follows
   size = Math.max(18, Math.min(wire ? 96 : 88, size));
   lastCellSize = size;
+  // Upright phones: the board sits close under the bar instead of in the middle of an empty screen.
+  const spare = Math.max(0, availH - (r * size + (r - 1) * gap));
+  container.style.setProperty("--board-top", Math.round(tall ? Math.min(spare * 0.25, 56) : spare / 2) + "px");
   document.documentElement.style.setProperty('--cell-w', size + 'px');
   document.documentElement.style.setProperty('--cell-h', size + 'px');
   if (gpu && gpu.rows && (gpu.size !== size || gpu.gap !== gap)) gpu.resize(size);
@@ -1557,8 +1496,9 @@ function showLevelIntro(level, levelIndex) {
   document.getElementById('introLevelName').textContent = level.name;
   const core = board.flat().find(c => c.core);
   document.getElementById('introLevelDesc').textContent = level.description
-    + (core ? ` The enemy core (◆) grows an orb every enemy turn: capture that cell to destroy it.`
-        + (core.shield > 0 ? ` Its shield absorbs your first ${core.shield > 1 ? core.shield + " blasts" : "blast"}.` : "") : "");
+    + (!core ? "" : core.shield > 0
+        ? ` The cell with the blue frame is the enemy core. It grows an orb every enemy turn, and its shield absorbs your first ${core.shield > 1 ? core.shield + " blasts" : "blast"}. Capture it to destroy it.`
+        : " One enemy cell is the core: it grows an orb every enemy turn until you capture it.");
   document.getElementById('introIcon').textContent = level.isBoss ? '💀' : '⚡';
   if (level.isBoss) overlay.classList.add('boss-intro');
   else overlay.classList.remove('boss-intro');
@@ -1624,7 +1564,7 @@ function openGoalsModal() {
     <div class="goal-row"><span class="goal-text"><b>${ms.name}</b> · ${ms.points} points</span>
       <span class="goal-prog">${ms.nextName ? `${ms.toNext} to ${ms.nextName}` : "Top rank"}</span></div>
     <div class="ach-progress-bar"><div class="ach-progress-fill" style="width:${ms.pct}%"></div></div>
-    <div class="goal-note">Coins only buy cosmetics (orb skins). They never buy hints, skips or wins.</div>`;
+    <div class="goal-note">Coins unlock themes, skins and saga levels. They never buy hints or wins.</div>`;
   track("goals_open", {});
   m.style.display = "flex";
 }
@@ -1700,7 +1640,6 @@ function startLab() {
   rows = 8; cols = 6;
   players = [{ name: "Cyan", color: "#00ffcc" }, { name: "Red", color: "#ff4757" }];
   playerTypes = [{ type: "human", difficulty: null }, { type: "human", difficulty: null }];
-  applyCrowdRules();
   scores = [0, 0]; firstMove = [true, true]; current = 0;
   playing = true; resolving = false; movesMade = 0; playerMoves = 0;
   history = []; lastMove = null; replayRecord = null; labLast = 0;
@@ -1779,6 +1718,7 @@ function startSeasonBoard(s, i) {
 // from round 3 it is the Hard AI. Score = rounds cleared; best is kept.
 let survivalRound = 0;
 function startSurvival(round = 1) {
+  if (round === 1) endSamples();                          // a whole run counts as one game
   newMatchGen(); closeModal(); hideLevelComplete();
   localStorage.removeItem(SAVE_KEY);
   mode = "survival"; isDailyMode = false; customLayout = null;
@@ -1791,7 +1731,6 @@ function startSurvival(round = 1) {
   rows = 6; cols = 6;
   players = [{ name: "You", color: "#00ffcc" }, { name: "Enemy", color: "#ff4757" }];
   playerTypes = [{ type: "human", difficulty: null }, { type: "ai", difficulty: round >= 3 ? "hard" : "easy" }];
-  applyCrowdRules();
   scores = [0, 0]; firstMove = [false, false]; current = 0;
   playing = true; resolving = false; movesMade = 0; playerMoves = 0;
   history = []; lastMove = null; replayRecord = null;
@@ -1963,6 +1902,7 @@ function handleModeChange() {
 function resetGame() {
   if (mode === "survival") { startSurvival(1); return; }
   if (mode === "lab") { startLab(); return; }
+  endSamples();
   newMatchGen();
   closeModal();
   // First quick match ever: a 30-second "make a huge chain" demo first.
@@ -2003,7 +1943,6 @@ function resetGame() {
   }
   cols = c;
   rows = r;
-  applyCrowdRules();
   levelTimer = trackTimer();
   track("match_start", { mode, grid: gridSelect.value, players: players.length, ai_diff: playerTypes.find(p => p?.type === "ai")?.difficulty || null });
   setCellSize(cols, rows);
@@ -2058,6 +1997,7 @@ function resetGame() {
 }
 
 function initSagaLevel(level) {
+  level = fitLevelToScreen(level);
   rows = level.rows;
   cols = level.cols;
   levelTimer = trackTimer();
@@ -2145,11 +2085,11 @@ function handleMove(x, y) {
   if (isReplaying) return;                       // replays are watch-only
   if (!playerTypes[current]) return;
   if (!playing || resolving || playerTypes[current].type === "ai") return;
+  queuedTap = null;
   if (board[y][x].isBlocked) return;
   if (board[y][x].owner !== -1 && board[y][x].owner !== current) return;
   if (board[y][x].shield > 0 && current !== BOSS_ENEMY) { postInfoMsg("🛡 Shielded: blast it from a cell next to it", "#7fd8ff", 1800); return; }
   if (onboarding && (x !== 0 || y !== 0)) { markTarget(cellBox(0, 0)); return; }
-  clearThreatMarks(); clearAiMark();
   if (onlineActive()) {                          // 🧪 vpvp: taps go to the room, moves apply from the channel
     if (current !== onlineMySlot()) return;
     onlineSendMove(x, y);
@@ -2158,10 +2098,32 @@ function handleMove(x, y) {
   makeMove(x, y);
 }
 
+// Fast players tap their next cell while the last chain is still landing or the AI is about to
+// answer. Those taps used to be thrown away with an error buzz, which felt like a hang. The last
+// one is kept for a moment and played as soon as it is a person's turn, if the cell is allowed.
+const TAP_KEEP_MS = 700;
+let queuedTap = null;
+function queueTap(x, y) {
+  if (!playing || isReplaying || onlineActive() || onboarding || mode === "puzzle") return false;
+  if (!resolving && playerTypes[current]?.type !== "ai") return false;      // not waiting: a plain wrong cell
+  const c = board[y]?.[x];
+  if (!c || c.isBlocked) return false;
+  queuedTap = { x, y, at: performance.now() };
+  return true;
+}
+function playQueuedTap() {
+  const q = queuedTap; queuedTap = null;
+  if (q && performance.now() - q.at <= TAP_KEEP_MS && canPlayCell(q.x, q.y)) { haptic("place"); handleMove(q.x, q.y); return true; }
+  return false;
+}
+function tapCell(x, y) {
+  if (canPlayCell(x, y)) { haptic("place"); handleMove(x, y); }
+  else if (!queueTap(x, y) && playing && !resolving && playerTypes[current]?.type !== "ai") haptic("error");
+}
+
 function clearHintSpotlight() {
   clearTimeout(window.__hintTimer);
   gpu?.clearHint();
-  if (gpu) { highlightLastMove(); }
   boardEl.classList.remove("hint-dim");
   for (const el of boardEl.querySelectorAll(".hint-active")) { el.classList.remove("hint-active"); el.title = ""; }
 }
@@ -2174,21 +2136,6 @@ function cellBox(x, y) {
   const r = el.getBoundingClientRect();
   return [r.left + r.width / 2, r.top + r.height / 2, Math.min(r.width, r.height)];
 }
-// After an AI move: its cells one orb from bursting that touch one of yours.
-function aiThreatBoxes(owner) {
-  const out = [];
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const c = board[y][x];
-    if (c.owner !== owner || c.isBlocked) continue;
-    if (c.count !== capacity(x, y, rows, cols, board) - 1) continue;
-    const touchesHuman = neighbors(x, y, rows, cols, board).some(([nx, ny]) => {
-      const n = board[ny]?.[nx]; return n && n.owner >= 0 && n.owner !== owner && playerTypes[n.owner]?.type !== "ai";
-    });
-    if (touchesHuman) out.push(cellBox(x, y));
-  }
-  return out.filter(Boolean);
-}
-
 // AI move log: one line under the top bar ("🤖 Enemy played row 3, col 4"),
 // also read out by screen readers (aria-live).
 function logAiMove(who, x, y) {
@@ -2199,9 +2146,6 @@ function logAiMove(who, x, y) {
   el.style.color = players[who]?.color || "";
   el.classList.add("show");
 }
-const AI_THINK_KEY = "neon_ai_thinking";
-function showAiThinking() { return localStorage.getItem(AI_THINK_KEY) === "1"; }
-
 async function makeMove(x, y) {
   cancelHint();
   clearHintSpotlight();
@@ -2229,7 +2173,8 @@ async function makeMove(x, y) {
   firstMove[current] = true;
   const byAI = playerTypes[current]?.type === "ai" && !isReplaying;
   const mover = current;
-  if (byAI) { markAiMove(() => cellBox(x, y), players[mover]?.color); logAiMove(mover, x, y); }
+  if (byAI) logAiMove(mover, x, y);
+  else if (!isReplaying && !onboarding) markSamplePlayed();
 
   // Film the board from the moment the orb lands. stopClip() throws the footage
   // away unless the chain turns out to be worth keeping.
@@ -2239,14 +2184,13 @@ async function makeMove(x, y) {
   const gen = matchGen;
   resolving = true;
   try { await resolveReactions(); } finally { if (gen === matchGen) resolving = false; }
-  if (gen !== matchGen) { await stopClip(0); return; }   // player left mid-chain: that match is gone
-  await stopClip(lastChainWaves);
-  if (gen !== matchGen) return;
+  if (gen !== matchGen) { stopClip(0); return; }   // player left mid-chain: that match is gone
+  // Packing the video can take a while on a phone: the next turn must not wait for it.
+  stopClip(lastChainWaves).then(blob => { if (blob && gen === matchGen && !onboarding && mode !== "lab") offerChainClip(); });
   if (!byAI && mover === mySeat() && lastChainWaves > matchBestChain) {
     matchBestChain = lastChainWaves;
     if (replayRecord && !isReplaying) replayRecord.best = { move: replayRecord.moves.length - 1, waves: lastChainWaves };
   }
-  if (hasClip() && !onboarding && mode !== "lab") offerChainClip();
 
   updateScores();
   if (destroyCapturedCores(board)) {
@@ -2257,7 +2201,6 @@ async function makeMove(x, y) {
   }
   if (mode === "lab") { labAfterMove(); return; }
   if (onboarding) { clearMoveMarks(); track("onboarding_chain", { waves: lastChainWaves }); setTimeout(showOnboardingCard, 700); return; }
-  if (byAI && playing) markThreats(aiThreatBoxes(mover), showAiThinking());
 
   if (mode === "puzzle") {
     puzzleMovesLeft--;
@@ -2467,10 +2410,7 @@ function gpuWanted() { return localStorage.getItem("neon_renderer") !== "classic
 function initGPU() {
   if (gpu || !gpuWanted() || !GPUBoard.available()) return;
   try {
-    gpu = new GPUBoard(boardEl.parentElement, (x, y) => {
-      if (canPlayCell(x, y)) { haptic("place"); handleMove(x, y); }
-      else if (playing && !resolving && playerTypes[current]?.type !== "ai") haptic("error");
-    });
+    gpu = new GPUBoard(boardEl.parentElement, tapCell);
     document.body.classList.add("gpu-on");
     gpu.setOrbSkin(getSavedSkin());
     window.__gpu = gpu;                    // debug handle (console + automated tests)
@@ -2610,51 +2550,6 @@ function flightMs(wave) {
   const k = Math.max(0.3, 1 / (1 + Math.max(0, wave - 10) / 45));
   return Math.max(34, Math.round(base * k));
 }
-// ── PERFORMANCE ADVISOR ───────────────────────────────────────────────────────
-// If a chain visibly stutters on this device, gently guide the player (once):
-// cute note → the ⚙️ gear glows → in Settings, Graphics pulses (step 1), then
-// Themes pulses (step 2). Nothing is ever forced off.
-const PERF_NOTE_KEY = "neon_perf_note_done";
-let tourStep = 0;   // 0 = off, 1 = highlight Graphics, 2 = highlight Themes
-function maybePerfAdvisor(badWaves, totalWaves) {
-  if (localStorage.getItem(PERF_NOTE_KEY)) return;
-  if (badWaves < 3 || totalWaves < 4) return;                    // needs real, repeated stutter
-  localStorage.setItem(PERF_NOTE_KEY, "1");
-  track("perf_note_shown", { badWaves, totalWaves, tier: window.__gfxTier });
-  const note = document.getElementById("perfNote");
-  if (note) { note.style.display = "flex"; requestAnimationFrame(() => note.classList.add("show")); }
-  document.getElementById("sidebarToggle")?.classList.add("attention");
-  document.getElementById("menuSettingsBtn")?.classList.add("attention");
-  tourStep = 1;
-}
-function dismissPerfNote() {
-  const note = document.getElementById("perfNote");
-  if (note) { note.classList.remove("show"); setTimeout(() => { note.style.display = "none"; }, 300); }
-}
-function perfTourOnSettingsOpen() {
-  if (!tourStep) return;
-  dismissPerfNote();
-  document.getElementById("sidebarToggle")?.classList.remove("attention");
-  document.getElementById("menuSettingsBtn")?.classList.remove("attention");
-  document.querySelector('.ss-tab[data-tab="game"]')?.click();
-  document.getElementById("gfxSection")?.classList.add("bulge");
-  track("perf_tour_step", { step: 1 });
-}
-function perfTourAdvance() {                                     // called when a Graphics chip is tapped
-  if (tourStep !== 1) return;
-  tourStep = 2;
-  document.getElementById("gfxSection")?.classList.remove("bulge");
-  document.querySelector('.ss-tab[data-tab="look"]')?.click();
-  document.getElementById("themeSection")?.classList.add("bulge");
-  track("perf_tour_step", { step: 2 });
-}
-function perfTourEnd() {
-  if (!tourStep) return;
-  tourStep = 0;
-  document.getElementById("gfxSection")?.classList.remove("bulge");
-  document.getElementById("themeSection")?.classList.remove("bulge");
-}
-
 function gfxBurstCap() {
   return window.__gfxTier === "low" ? 2 : window.__gfxTier === "high" ? 10 : 4;
 }
@@ -2735,7 +2630,7 @@ function resumeMatch() {
   if (timerContainer) timerContainer.style.display = mode === "timeAttack" ? "inline-block" : "none";
   buildBoardDOM();
   setCellSize(cols, rows);
-  updateHintCount(); updateStatus(); updateScores(); paintAll(); highlightLastMove(); refitBoard();
+  updateHintCount(); updateStatus(); updateScores(); paintAll(); refitBoard();
   if (mode === "timeAttack") { if (timeLeftSpan) timeLeftSpan.textContent = timeLeft; startTimer(); }
   postInfoMsg("▶ Match resumed", "#00ffcc", 1800);
   processTurn();
@@ -2751,8 +2646,7 @@ function bindCell(cell, x, y) {
     cell.classList.add("press");
     if (e.pointerType === "touch" || e.pointerType === "pen") {
       firedByTouch = true;
-      if (canPlayCell(x, y)) { haptic("place"); handleMove(x, y); }
-      else haptic("error");
+      tapCell(x, y);
     }
   }, { passive: true });
   const release = () => cell.classList.remove("press");
@@ -2761,7 +2655,7 @@ function bindCell(cell, x, y) {
   cell.addEventListener("pointerleave", release, { passive: true });
   cell.addEventListener("click", () => {
     if (firedByTouch) { firedByTouch = false; return; }   // touch already handled it
-    handleMove(x, y);
+    tapCell(x, y);
   });
 }
 function canPlayCell(x, y) {
@@ -2796,7 +2690,6 @@ async function resolveReactions() {
   let loops = 0;
   let waveCount = 0;
   let totalBlast = 0;
-  let badWaves = 0;
   const color = players[current].color;
   const MAX_BURSTS = gfxBurstCap();
 
@@ -2916,12 +2809,11 @@ async function resolveReactions() {
     // (frame-aligned, and it honours slow motion because the flight itself is
     // scaled); the DOM board waits the same time on a timer.
     const expected = T * blastFactor() / slowMoBoost;
-    const _t0 = performance.now();
     // Safety net: never wait on the renderer forever (a lost landing used to freeze the match).
     if (gpu) await Promise.race([gpu.waitLanding(waveId), sleep(Math.max(2000, Math.round(expected * 4)))]);
     else await sleep(Math.round(expected));
     if (gen !== matchGen) return;               // match abandoned mid-chain — touch nothing
-    if (performance.now() - _t0 > expected + 120) badWaves++;   // this wave visibly stuttered
+
 
     // 5) LAND — now the board shows the result of the wave
     if (gpu) {
@@ -2933,7 +2825,6 @@ async function resolveReactions() {
     }
   }
 
-  maybePerfAdvisor(badWaves, waveCount);
   hideWaveCounter(waveCount >= 8 ? 1400 : 700);
   lastChainWaves = waveCount;               // makeMove uses this to judge the clip
   if (waveCount >= 1 && current === 0 && playerTypes[0]?.type !== "ai" && !isReplaying)
@@ -3023,7 +2914,7 @@ function checkWin() {
     if (alive.length === 1) {
       playing = false;
       if (alive[0] === 0) {
-        const saved = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
+        const saved = sagaProgress();
         // The Daily Challenge is any level of the saga: winning it must not mark
         // every level below it as completed.
         if (!isDailyMode && sagaCurrentLevel + 1 > saved)
@@ -3179,7 +3070,7 @@ function advanceTurn() {
   }
   if (onlineActive()) { onlineTurnChanged(current); return; }   // 🧪 vpvp
   if (current === 0) { turnsSinceHint++; maybeNudgeHint(); }
-  if (playing) processTurn();
+  if (playing) { if (!playQueuedTap()) processTurn(); }
 }
 
 // Cheap per-turn visuals: no cell re-render (that was 144 innerHTML rebuilds on 12×12).
@@ -3190,14 +3081,12 @@ function refreshTurnVisuals() {
   if (gpu) {
     gpu.setPulseOwner(current);
   } else {
-    for (const el of boardEl.querySelectorAll(".last-move")) el.classList.remove("last-move");
     if (!IS_TOUCH) {
       for (let y = 0; y < rows; y++)
         for (let x = 0; x < cols; x++)
           boardEl.children[y * cols + x]?.classList.toggle("pulse", board[y][x].owner === current);
   }
   }
-  highlightLastMove();
   const sweepEl = (gpu || document.body.classList.contains("board-wire")) ? boardEl.parentElement : boardEl;
   sweepEl.style.setProperty("--sweep", color);
   sweepEl.classList.remove("turn-sweep");
@@ -3269,7 +3158,7 @@ function processTurn() {
 
   statusText.textContent = "CALCULATING...";
   
-  const aiDelay = parseInt(document.getElementById("aiSpeedSelect")?.value || "300", 10);
+  const aiDelay = parseInt(document.getElementById("aiSpeedSelect")?.value || "550", 10);
   aiTimeout = setTimeout(() => {
     const diff = playerTypes[current].difficulty || "hard";
 
@@ -3352,15 +3241,7 @@ function paintAll(withPulse = false) {
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++)
       paintCell(x, y, withPulse);
-  highlightLastMove();
   syncBossMarks();
-}
-
-function highlightLastMove() {
-  if (gpu) { gpu.lastMove(lastMove ? lastMove.x : -1, lastMove ? lastMove.y : 0); return; }
-  if (!lastMove) return;
-  const idx = lastMove.y * cols + lastMove.x;
-  boardEl.children[idx]?.classList.add("last-move");
 }
 
 // 💡 The hint search is as heavy as the AI's own (about a second on a laptop for
@@ -3462,12 +3343,14 @@ function syncAdModal() {
   w.disabled = left <= 0;
 }
 async function watchHintAd() {
-  if (!adsEnabled()) { playFakeAd(); return; }             // website / tester app: as before
+  if (!adsEnabled()) { giveHints(); return; }              // website / tester app: no ads, free hints
   if (rewardBusy || rewardsLeft("hints") <= 0) return;
   rewardBusy = true;
+  const w = document.getElementById("watchAdBtn");
+  w.textContent = "Loading ad…"; w.disabled = true;
   const r = await showRewarded("hints");
-  rewardBusy = false;
-  if (r === "rewarded") { playFakeAd(); postInfoMsg("💡 +3 hints", "#ffd700", 2000); return; }
+  rewardBusy = false; syncAdModal();
+  if (r === "rewarded") { giveHints(); postInfoMsg("💡 +3 hints", "#ffd700", 2000); return; }
   document.getElementById("adModal").style.display = "none";
   if (r === "unavailable") {                               // offline or no ad: never leave the player stuck
     hintsRemaining += 1; updateHintCount();
@@ -3485,18 +3368,19 @@ function syncAdCoinButtons() {
 async function watchCoinAd() {
   if (!adsEnabled() || rewardBusy || rewardsLeft("coins") <= 0) return;
   rewardBusy = true;
+  document.querySelectorAll(".ad-coins-btn").forEach(b => { b.textContent = "Loading…"; b.disabled = true; });
   const r = await showRewarded("coins");
   rewardBusy = false;
   if (r === "rewarded") {
     addCoins(AD_COINS); track("rewarded_ad_complete", { placement: "coins" });
     updateCoinDisplay(); renderSkinSelector();
-    postInfoMsg(`🪙 +${AD_COINS} coins`, "#ffd700", 2200);
-  } else if (r === "unavailable") postInfoMsg("No ad available right now. Try again in a minute.", "#88aaff", 2600);
+    toast(`🪙 +${AD_COINS} coins`);
+  } else if (r === "unavailable") toast("No ad available right now. Try again in a minute.");
   syncAdCoinButtons();
 }
 
-function playFakeAd() {
-  track("rewarded_ad_complete", { placement: "hints" });
+function giveHints() {
+  track("extra_hints", { ad: adsEnabled() });
   hintsRemaining += 3;
   updateHintCount();
   document.getElementById("adModal").style.display = "none";
@@ -3728,6 +3612,7 @@ function showSagaWin() {
   const stars = playerMoves <= par ? 3
               : playerMoves <= Math.round(par * 1.6) ? 2 : 1;
   const prevBest = getLevelStars(level.id);
+  const chapter = chapterOf(sagaCurrentLevel), nextWasOpen = chapterOpen(chapter + 1);
   const newBest = saveLevelStars(level.id, stars);
   const starsRow = "⭐".repeat(stars) + "☆".repeat(3 - stars);
   const improved = newBest > prevBest && prevBest > 0 ? " 🆕 New best!" : "";
@@ -3811,6 +3696,11 @@ function showSagaWin() {
     if (best) ghostShare = { level: sagaCurrentLevel + 1, moves: best.moves, score: best.score, isBest };
   }
   friendGhost = null;
+  if (chapter + 1 < chapterCount()) {
+    const [a, b] = chapterRange(chapter + 1), have = chapterStars(chapter);
+    if (!nextWasOpen && chapterOpen(chapter + 1)) { scoreHTML += `<div class="cs-rec">🔓 Levels ${a}-${b} are open!</div>`; track("chapter_open", { chapter: chapter + 2 }); }
+    else if (!chapterOpen(chapter + 1)) scoreHTML += `<div class="cs-rec">⭐ ${have}/${STARS_TO_OPEN} to open levels ${a}-${b}</div>`;
+  }
   showLevelComplete({
     levelNum: sagaCurrentLevel + 1,
     name: level.name,
@@ -3862,6 +3752,7 @@ function showLevelComplete(o) {
     if (show) { nudge.textContent = `⭐ 3 stars needs ${o.par} moves or fewer. You used ${o.moves}. Tap Retry to clean it up.`; track("three_star_nudge", { level: o.levelNum, stars: o.stars }); }
   }
   $$("lcNext").style.display = o.hasNext ? "" : "none";
+  $$("lcNext").textContent = levelOpen(o.levelNum) ? "Next Level ▶" : "Level map 🔒";   // levelNum = index of the next one
   const starEls = [...ov.querySelectorAll(".lc-star")];
   starEls.forEach(s => s.classList.remove("on", "in"));
   ov.classList.remove("show-actions");
@@ -3934,11 +3825,17 @@ function skipSagaLevel() {
   if (!canSkipLevel()) return;
   track("level_skip", { level: sagaCurrentLevel + 1, fails: sagaConsecutiveFails });
   sagaConsecutiveFails = 0;
-  const saved = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
-  if (sagaCurrentLevel + 1 > saved)
+  if (sagaCurrentLevel + 1 > sagaProgress())
     localStorage.setItem("sagaProgress", (sagaCurrentLevel + 1).toString());
-  sagaCurrentLevel = Math.min(sagaCurrentLevel + 1, SAGA_LEVELS.length - 1);
-  resetGame();
+  goNextLevel(false);
+}
+
+// On to the next level, or to the level map when it is still locked.
+function goNextLevel(withAd = true) {
+  const next = Math.min(sagaCurrentLevel + 1, SAGA_LEVELS.length - 1);
+  if (!levelOpen(next)) { newMatchGen(); playing = false; showLevelSelect(); openLevelSheet(next); return; }
+  sagaCurrentLevel = next;
+  if (withAd) adBreak(() => resetGame()); else resetGame();
 }
 
 function showLevelSelect() {
@@ -3946,50 +3843,40 @@ function showLevelSelect() {
   const grid = document.getElementById("levelSelectGrid");
   if (!modal || !grid) return;
 
-  const saved = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
-
-  const allStars = getAllLevelStars();
-
+  const allStars = getAllLevelStars(), next = nextLevel(allStars);
+  let currentCard = null;
   grid.innerHTML = "";
   SAGA_LEVELS.forEach((level, i) => {
-    const btn = document.createElement("button");
-    btn.className = "level-card";
-
-    // Completed = actually won (it has stars). A level below your progress that you
-    // never played, or skipped, stays open with a ▶ instead of a ✓.
-    const isCompleted = (allStars[level.id] || 0) > 0;
-    const isCurrent   = i === saved && !isCompleted;
-    const isLocked    = BUILD.lockLevels ? i > saved : false;   // Play build locks; web + tester builds open every level
-
-    if (isCompleted)    btn.classList.add("completed");
-    else if (isCurrent) btn.classList.add("current");
-    else if (i > saved) btn.classList.add("locked");
-
-    btn.disabled = isLocked;
-    if (level.isBoss) btn.classList.add("boss");
-
-    const icon = isLocked ? "🔒" : isCompleted ? "✓" : level.isBoss ? "💀" : "▶";
+    if (i % CHAPTER === 0) {
+      const c = chapterOf(i), [a, b] = chapterRange(c), open = chapterOpen(c, allStars);
+      const head = document.createElement("div");
+      head.className = "ls-chapter" + (open ? "" : " locked");
+      const max = (b - a + 1) * 3;
+      head.innerHTML = `<b>${open ? "" : "🔒 "}LEVELS ${a}-${b}</b><span>${open ? `⭐ ${chapterStars(c, allStars)}/${max}`
+        : `⭐ ${chapterStars(c - 1, allStars)}/${STARS_TO_OPEN} in levels ${chapterRange(c - 1).join("-")}`}</span>`;
+      grid.appendChild(head);
+    }
     const s = allStars[level.id] || 0;
-    const starsHtml = s > 0
-      ? `<span class="level-stars">${"⭐".repeat(s)}${"☆".repeat(3 - s)}</span>`
-      : "";
-    const bossTag = level.isBoss ? `<span class="boss-tag">💀 BOSS</span>` : "";
+    const isOpen = levelOpen(i, allStars);
+    const btn = document.createElement("button");
+    btn.className = "level-card" + (s > 0 ? " completed" : i === next ? " current" : "") + (isOpen ? "" : " locked") + (level.isBoss ? " boss" : "");
+    // Completed = actually won (it has stars). A skipped level stays open with a ▶ instead of a ✓.
     btn.innerHTML = `
-      <span class="level-icon">${icon}</span>
+      <span class="level-icon">${!isOpen ? "🔒" : s > 0 ? "✓" : level.isBoss ? "💀" : "▶"}</span>
       <span class="level-num">LEVEL ${i + 1}</span>
       <span class="level-name">${level.name}</span>
-      ${bossTag}
-      ${starsHtml}
+      ${level.isBoss ? `<span class="boss-tag">💀 BOSS</span>` : ""}
+      ${s > 0 ? `<span class="level-stars">${"⭐".repeat(s)}${"☆".repeat(3 - s)}</span>` : ""}
     `;
-
-    if (!isLocked) btn.addEventListener("click", () => pickSagaLevel(i));
+    btn.addEventListener("click", () => isOpen ? pickSagaLevel(i) : openLevelSheet(i));
+    if (i === next) currentCard = btn;
     grid.appendChild(btn);
   });
 
   // 3-star cleanup: one tap to the first finished level that still has 1 or 2 stars.
   let nudge = document.getElementById("lsNudge");
   if (!nudge) { nudge = document.createElement("div"); nudge.id = "lsNudge"; nudge.className = "ls-nudge"; grid.parentElement.insertBefore(nudge, grid); }
-  const todo = SAGA_LEVELS.map((l, i) => [i, allStars[l.id] || 0]).filter(([i, st]) => st > 0 && st < 3 && !(BUILD.lockLevels && i > saved));
+  const todo = SAGA_LEVELS.map((l, i) => [i, allStars[l.id] || 0]).filter(([, st]) => st > 0 && st < 3);
   nudge.style.display = todo.length ? "flex" : "none";
   if (todo.length) {
     nudge.innerHTML = `<span>⭐ ${todo.length} level${todo.length > 1 ? "s" : ""} not at 3 stars yet</span><button type="button" class="modal-btn secondary">Clean up: Level ${todo[0][0] + 1} ▶</button>`;
@@ -4006,9 +3893,8 @@ function showLevelSelect() {
     gh.querySelector("#ghostCodeBtn").onclick = () => {
       const r = decodeGhost(gh.querySelector("#ghostCodeInput").value, SAGA_LEVELS.length);
       const msg = gh.querySelector("#ghostCodeMsg");
-      const progress = parseInt(localStorage.getItem("sagaProgress") || "0", 10);
       if (!r.ok) { msg.textContent = r.error; return; }
-      if (BUILD.lockLevels && r.level - 1 > progress) { msg.textContent = `That ghost is on level ${r.level}. Reach that level first.`; return; }
+      if (!levelOpen(r.level - 1)) { msg.textContent = `That ghost is on level ${r.level}. Open that level first.`; return; }
       msg.textContent = ""; gh.querySelector("#ghostCodeInput").value = "";
       friendGhost = r;
       track("ghost_code_import", { level: r.level, moves: r.moves });
@@ -4017,6 +3903,27 @@ function showLevelSelect() {
   }
 
   modal.style.display = "flex";
+  if (next >= 6) currentCard?.scrollIntoView({ block: "center" });
+}
+
+// A locked level: show what it looks like, what opens it, and what it costs.
+function openLevelSheet(i) {
+  const level = SAGA_LEVELS[i], c = chapterOf(i), price = level.isBoss ? PRICES.boss : PRICES.level;
+  const missing = Math.max(0, STARS_TO_OPEN - chapterStars(c - 1)), [a, b] = chapterRange(c - 1);
+  track("level_locked_tap", { level: i + 1, missing });
+  openUnlock({
+    icon: level.isBoss ? "💀" : "🔒", title: `Level ${i + 1}: ${level.name}`, sub: `${level.cols}×${level.rows}${level.isBoss ? " · Boss" : ""}`,
+    preview: levelPreview(level),
+    note: `Earn ${missing} more star${missing === 1 ? "" : "s"} in levels ${a}-${b} to open this whole chapter, or unlock just this level with coins.`,
+    price, coins: getCoins(),
+    onBuy: () => {
+      if (!spendCoins(price)) return;
+      grant("level", level.id); updateCoinDisplay();
+      track("level_buy", { level: i + 1, price });
+      toast(`🔓 Level ${i + 1} is open`);
+      showLevelSelect();
+    },
+  });
 }
 
 function pickSagaLevel(index) {
@@ -4027,40 +3934,8 @@ function pickSagaLevel(index) {
   startAfterAdBreak();
 }
 
-// A new game is about to start. App: maybe a real interstitial (js/ads.js decides).
-// Website: the placeholder ad screen every 4th game, as before.
-function startAfterAdBreak() {
-  if (adsEnabled()) { adBreak(() => resetGame()); return; }
-  if (gameCount % 4 === 0) { showInterstitialAd(() => resetGame()); return; }
-  resetGame();
-}
-
-function showInterstitialAd(callback) {
-  if (BUILD.noAds) { callback(); return; }       // app build: no ads yet, skip straight through
-  const modal = document.getElementById("interstitialModal");
-  const btn = document.getElementById("interstitialPlayBtn");
-  const bar = document.getElementById("interstitialBar");
-  if (!modal) { callback(); return; }
-
-  modal.style.display = "flex";
-  btn.disabled = true;
-  bar.style.transition = "none";
-  bar.style.width = "0%";
-
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      bar.style.transition = "width 5s linear";
-      bar.style.width = "100%";
-    });
-  });
-
-  setTimeout(() => { btn.disabled = false; }, 5000);
-
-  btn.onclick = () => {
-    modal.style.display = "none";
-    callback();
-  };
-}
+// A new game is about to start. Play app: maybe a real interstitial (js/ads.js decides).
+function startAfterAdBreak() { adBreak(() => resetGame()); }
 
 // ── LEADERBOARD ───────────────────────────────────────────────────────────────
 

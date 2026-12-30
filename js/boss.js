@@ -8,7 +8,7 @@
 //           You cannot place directly on a shielded cell either.
 //
 // Both live on the board cell itself ({ core: true, shield: n }), so undo, resume
-// and the AI worker carry them along for free. The markers are drawn on one fixed
+// and the AI worker carry them along for free. A shielded cell gets a thin blue frame, drawn on one fixed
 // overlay above whichever board is live (GPU canvas or Classic DOM).
 
 export const ENEMY = 1;
@@ -83,17 +83,14 @@ export function drawBossMarks(board, boxOf) {
   for (let y = 0; y < board.length; y++)
     for (let x = 0; x < board[y].length; x++) {
       const c = board[y][x];
-      if (!c.core && !(c.shield > 0)) continue;
+      if (!(c.shield > 0)) continue;                      // only the shield is shown; the core is a plain cell
       const box = boxOf(x, y);
       if (!box) continue;
       const [cx, cy, s] = box;
       const el = document.createElement("div");
-      el.className = "bm" + (c.core ? " bm-core" : "") + (c.shield > 0 ? " bm-shield" : "");
+      el.className = "bm-shield";
       el.style.left = `${cx - s / 2}px`; el.style.top = `${cy - s / 2}px`;
       el.style.width = el.style.height = `${s}px`;
-      if (c.core) el.insertAdjacentHTML("beforeend", `<i class="bm-gem"></i>`);
-      if (c.shield > 0) el.insertAdjacentHTML("beforeend",
-        `<span class="bm-pips">${"<b></b>".repeat(c.shield)}</span>`);
       L.appendChild(el);
     }
 }

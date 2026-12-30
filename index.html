@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Chain Burst" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%2300ffcc'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <style>
     /* ORB SIZE SCALE */
     :root { --orb-scale: 1; }
@@ -60,35 +60,6 @@
     <div class="loading-text">INITIALIZING...</div>
   </div>
 
-
-  <!-- ── PERFORMANCE ADVISOR NOTE ────────────────────────────────────── -->
-  <div id="perfNote" class="perf-note" style="display:none">
-    <span class="pn-emoji">🐢💨</span>
-    <div class="pn-text">
-      <b>Feeling a little laggy?</b>
-      <span>Set <b>Graphics → Low</b> and try the <b>Classic</b> theme for silky-smooth chains. Want the full neon show? Play the web version — tablets &amp; higher-end phones are perfect for it! ✨</span>
-    </div>
-    <div class="pn-actions">
-      <button id="perfNoteOpen" type="button">⚙️ Fix it</button>
-      <button id="perfNoteClose" type="button" aria-label="Dismiss">✕</button>
-    </div>
-  </div>
-
-  <!-- ── PAYWALL ─────────────────────────────────────────────────────── -->
-  <div id="paywallBackdrop" class="pw-backdrop"></div>
-  <div id="paywallSheet" class="pw-sheet">
-    <button id="paywallClose" class="pw-close" type="button" aria-label="Close">×</button>
-    <div class="pw-hero">
-      <div class="pw-star">★</div>
-      <div id="paywallTitle" class="pw-title">Go Premium</div>
-      <div class="pw-sub">Everything unlocked. Cancel anytime.</div>
-    </div>
-    <ul id="paywallBenefits" class="pw-benefits"></ul>
-    <div id="paywallPlans" class="pw-plans"></div>
-    <button id="paywallBuy" class="pw-buy" type="button">Start Premium</button>
-    <button id="paywallRestore" class="pw-restore" type="button">Restore purchase</button>
-    <div class="pw-legal">Billed through Google Play. Renews automatically until cancelled.</div>
-  </div>
 
   <!-- ── SETTINGS SHEET (works from menu and in-game) ─────────────────── -->
   <div id="settingsBackdrop"></div>
@@ -138,16 +109,12 @@
           <div class="sidebar-header" style="margin-top:6px">RAIN GLOW <span id="rainGlowVal" style="float:right">40%</span></div>
           <input type="range" id="rainGlow" min="10" max="100" step="5" value="40" style="width:100%">
         </div>
-          <button id="toggleScanlines" class="cyber-btn active">SCANLINES: ON</button>
-          <button id="toggleGlitch" class="cyber-btn">GLITCH: OFF</button>
-          <button id="toggleHUD" class="cyber-btn active">HUD: SHARP</button>
-        </div>
         <div id="magmaSidebarControls" class="system-controls" style="display: none;">
           <div class="sidebar-header">MAGMA CORE</div>
           <button id="toggleLava" class="magma-btn active">LAVA: ON</button>
           <button id="toggleHeat" class="magma-btn active">HEAT: ON</button>
         </div>
-        <div id="noFxNote" class="ss-note">This theme has no extra effects. Matrix, Cyberpunk and Magma do.</div>
+        <div id="noFxNote" class="ss-note">This theme has no extra effects. Matrix and Magma do.</div>
       </div>
 
       <div class="ss-pane" data-pane="game">
@@ -182,12 +149,12 @@
         <div class="ss-section">
           <div class="sidebar-header">AI SPEED</div>
           <select id="aiSpeedSelect" style="display:none">
-            <option value="300">Fast ⚡</option>
-            <option value="1000" selected>Normal</option>
+            <option value="200">Fast ⚡</option>
+            <option value="550" selected>Normal</option>
           </select>
           <div class="chips" data-for="aiSpeedSelect">
-            <button type="button" class="chip" data-value="300">Fast</button>
-            <button type="button" class="chip" data-value="1000">Normal</button>
+            <button type="button" class="chip" data-value="200">Fast</button>
+            <button type="button" class="chip" data-value="550">Normal</button>
           </div>
         </div>
         <div class="ss-section">
@@ -210,14 +177,9 @@
           <div class="ss-note">Change your consent for personalised ads.</div>
         </div>
         <div class="ss-section">
-          <div class="sidebar-header">SHOW AI THREATS</div>
-          <button id="aiThinkingToggle" class="matrix-btn" type="button">SHOW AI THREATS: OFF</button>
-          <div class="ss-note">After the AI moves, outline its cells that are one orb from bursting next to yours, until you move. Off: a short flash.</div>
-        </div>
-        <div class="ss-section">
           <div class="sidebar-header">REDUCE MOTION</div>
           <button id="reduceMotionToggle" class="matrix-btn" type="button">REDUCE MOTION: OFF</button>
-          <div class="ss-note">No screen shake or flashes. The AI's last move gets a still marker instead of a pulsing one.</div>
+          <div class="ss-note">No falling meteors, screen shake or flashes.</div>
         </div>
         <div class="ss-section">
           <div class="sidebar-header">STREAK REMINDER</div>
@@ -226,8 +188,8 @@
         </div>
         <div class="ss-section" id="clipSection">
           <div class="sidebar-header">CHAIN CLIPS</div>
-          <button id="clipToggle" class="matrix-btn active" type="button">CHAIN CLIPS: ON</button>
-          <div class="ss-note">Offers a short video to save or share after a big chain.</div>
+          <button id="clipToggle" class="matrix-btn" type="button">CHAIN CLIPS: OFF</button>
+          <div class="ss-note">Offers a short video to save or share after a big chain. Can slow down some phones.</div>
         </div>
         <div class="ss-section">
           <div class="sidebar-header">ORB SIZE</div>
@@ -237,13 +199,12 @@
             <button class="size-pill" data-mult="1.2">Large</button>
           </div>
         </div>
-        <div class="ss-section" id="devPremiumWrap">
-          <div class="sidebar-header">DEVELOPER</div>
-          <button id="devPremiumToggle" class="matrix-btn" type="button">PREMIUM (TEST): OFF</button>
-        </div>
-        <div class="ss-section">
-          <div class="sidebar-header">ACCESSIBILITY</div>
-          <button id="colorblindToggle" class="matrix-btn">COLORBLIND: OFF</button>
+        <!-- Tester app only (js/build-flags.js): shown by game.js -->
+        <div class="ss-section" id="testingWrap" style="display:none">
+          <div class="sidebar-header">TESTING</div>
+          <button id="testOpenToggle" class="matrix-btn" type="button">OPEN ALL LEVELS: OFF</button>
+          <button id="testCoinsBtn" class="matrix-btn" type="button">ADD 500 COINS</button>
+          <div class="ss-note">Only in the tester app.</div>
         </div>
       </div>
     </div>
@@ -263,7 +224,6 @@
             </div>
           </div>
           <div class="pc-right">
-            <button id="premiumBadge" class="premium-badge" type="button">★ Go Premium</button>
             <button class="ps-claim ad-coins-btn" type="button" style="display:none">📺 +50</button>
             <button id="claimCoinsBtn" class="ps-claim" type="button">🎁 +25</button>
           </div>
@@ -410,8 +370,7 @@
         <button id="startGameBtn" class="btn large primary">▶ START GAME</button>
       </div>
       <button id="dailyChallengeBtn" class="daily-cta">⚡ Daily Challenge</button>
-      <!-- 🧪 VIRTUAL PVP · TESTING PHASE 1 — remove this button + #vpvpModal at release -->
-      <button id="vpvpBtn" class="vpvp-cta">🧪 Virtual PvP <span class="vpvp-tag">TEST</span></button>
+      <!-- 🧪 VIRTUAL PVP · TESTING PHASE 1 — the menu button is gone; code and #vpvpModal kept -->
       <button id="customBoardBtn" class="custom-cta">🎨 Custom Board</button>
       <button id="puzzleBtn" class="puzzle-cta">🧩 Puzzle Mode <span class="puzzle-tag">NEW</span></button>
       <button id="survivalBtn" class="puzzle-cta survival-cta" type="button">🛡 Survival <span class="puzzle-tag">NEW</span></button>
@@ -466,7 +425,7 @@
         <div id="sagaObjective"></div>
         <div id="aiMoveLog" class="ai-move-log" aria-live="polite"></div>
         <div id="territoryMeter" class="territory-meter"></div>
-        <button id="sagaSkipBtn" style="display:none; margin-top:6px; padding:5px 14px; border:1px solid #ffd700; color:#ffd700; background:rgba(255,215,0,0.08); border-radius:8px; cursor:pointer; font-size:0.85rem;">📺 Watch Ad to Skip Level</button>
+        <button id="sagaSkipBtn" style="display:none; margin-top:6px; padding:5px 14px; border:1px solid #ffd700; color:#ffd700; background:rgba(255,215,0,0.08); border-radius:8px; cursor:pointer; font-size:0.85rem;">⏭ Skip Level</button>
     </div>
 
     <div id="puzzleHud" class="puzzle-hud" style="display:none">
@@ -539,7 +498,7 @@
         <button id="modalReplayBtn" class="modal-btn secondary">Play Again</button>
         <button id="modalShareBtn" class="modal-btn secondary" style="display:none;">📤 Share</button>
         <button id="modalNextBtn" class="modal-btn primary" style="display:none;">Next Level ▶</button>
-        <button id="modalSkipBtn" class="modal-btn skip-btn" style="display:none;">📺 Watch Ad to Skip</button>
+        <button id="modalSkipBtn" class="modal-btn skip-btn" style="display:none;">⏭ Skip Level</button>
         <button id="modalLeaderboardBtn" class="modal-btn primary" style="display:none;">🌐 Submit Score</button>
       </div>
     </div>
@@ -555,7 +514,7 @@
       </div>
       <div class="modal-actions">
         <button id="closeAdBtn" class="modal-btn secondary">No Thanks</button>
-        <button id="watchAdBtn" class="modal-btn primary">📺 Watch Ad</button>
+        <button id="watchAdBtn" class="modal-btn primary">🎁 Get 3 free hints</button>
       </div>
     </div>
   </div>
@@ -590,19 +549,6 @@
         <button id="pzNext" class="modal-btn primary">Next puzzle ▶</button>
         <button id="pzRetry" class="modal-btn secondary">↺ Retry</button>
         <button id="pzMenu" class="modal-btn secondary">Menu</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="interstitialModal" class="modal-overlay" style="display: none;">
-    <div class="modal-content">
-      <h2 class="modal-title" style="color: #ffd700;">📺 Advertisement</h2>
-      <p class="modal-body" style="color: #aaa; text-align:center;">Please wait while the ad plays...</p>
-      <div style="margin: 20px 0; background:#333; height:10px; border-radius:5px; overflow:hidden;">
-        <div id="interstitialBar" style="width:0%; height:100%; background:#00ffcc;"></div>
-      </div>
-      <div class="modal-actions">
-        <button id="interstitialPlayBtn" class="modal-btn primary" disabled>▶ Play Now</button>
       </div>
     </div>
   </div>

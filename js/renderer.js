@@ -5,7 +5,7 @@
 // 100-wave chain costs the GPU barely more than an idle board.
 //
 // game.js talks to it through a small API (build / updateCell / pop / press /
-// hint / lastMove / cellCenter / setTheme / resize). If WebGL is unavailable
+// hint / cellCenter / setTheme / resize). If WebGL is unavailable
 // (or the player picks "Classic" in Settings), game.js keeps the DOM renderer —
 // this file is an upgrade, never a requirement.
 
@@ -84,46 +84,6 @@ function makeTextures(app, size) {
   b2.beginPath(); b2.moveTo(bs * 0.5, bs * 0.2); b2.quadraticCurveTo(bs * 0.5, bs * 0.06, bs * 0.68, bs * 0.08); b2.stroke();
   t.bomb = PIXI.Texture.from(bc);
 
-  // colourblind marks — a distinct shape per player, high-contrast on any orb colour
-  t.marks = [];
-  for (let pi = 0; pi < 8; pi++) {
-    const ms = 40;
-    const mc = document.createElement("canvas"); mc.width = mc.height = ms;
-    const m2 = mc.getContext("2d");
-    m2.lineWidth = 5; m2.lineJoin = "round"; m2.lineCap = "round";
-    m2.strokeStyle = "rgba(0,0,0,0.85)"; m2.fillStyle = "#ffffff";
-    const cx = ms / 2, cy = ms / 2, q = ms * 0.30;
-    const draw = fill => {
-      m2.beginPath();
-      switch (pi) {
-        case 0: m2.arc(cx, cy, q * 0.75, 0, Math.PI * 2); break;                      // ● dot
-        case 1: m2.rect(cx - q, cy - q * 0.85, q * 2, q * 0.55);                      // ☰ stripes
-                m2.rect(cx - q, cy + q * 0.3, q * 2, q * 0.55); break;
-        case 2: m2.moveTo(cx, cy - q); m2.lineTo(cx + q, cy + q * 0.8);               // ▲ triangle
-                m2.lineTo(cx - q, cy + q * 0.8); m2.closePath(); break;
-        case 3: m2.moveTo(cx, cy - q); m2.lineTo(cx + q, cy);                          // ◆ diamond
-                m2.lineTo(cx, cy + q); m2.lineTo(cx - q, cy); m2.closePath(); break;
-        case 4: m2.moveTo(cx - q, cy - q); m2.lineTo(cx + q, cy + q);                  // ✕ cross
-                m2.moveTo(cx + q, cy - q); m2.lineTo(cx - q, cy + q); break;
-        case 5: m2.arc(cx, cy, q * 0.8, 0, Math.PI * 2); break;                        // ◯ ring
-        case 6: m2.rect(cx - q * 0.8, cy - q * 0.8, q * 1.6, q * 1.6); break;          // ■ square
-        case 7: for (let k = 0; k < 5; k++) {                                          // ★ star
-                  const a = -Math.PI / 2 + k * Math.PI * 2 / 5, bb = a + Math.PI / 5;
-                  const x1 = cx + Math.cos(a) * q,        y1 = cy + Math.sin(a) * q;
-                  const x2 = cx + Math.cos(bb) * q * 0.45, y2 = cy + Math.sin(bb) * q * 0.45;
-                  if (k === 0) m2.moveTo(x1, y1); else m2.lineTo(x1, y1);
-                  m2.lineTo(x2, y2);
-                } m2.closePath(); break;
-      }
-      if (fill) { if (pi === 4) { m2.lineWidth = 7; m2.strokeStyle = "#fff"; m2.stroke(); } else if (pi === 5) { m2.lineWidth = 6; m2.strokeStyle = "#fff"; m2.stroke(); } else m2.fill(); }
-      else { m2.stroke(); }
-    };
-    draw(false);   // dark outline first
-    m2.lineWidth = 5; m2.strokeStyle = "rgba(0,0,0,0.85)";
-    draw(true);    // white shape on top
-    t.marks.push(PIXI.Texture.from(mc));
-  }
-
   // wall hatch: diagonal strokes, tinted at paint time — walls must be readable
   // by luminance alone (never colour-only), especially on the walled saga levels.
   const hs = 48;
@@ -156,7 +116,7 @@ export class GPUBoard {
     this.rows = 0; this.cols = 0; this.size = 48; this.gap = 4;
     this.cells = [];                  // per-cell {root,bg,border,glow,content,state}
     this.theme = { cellBg: 0x151515, cellBgA: 1, border: 0x333333, borderA: 0.6, primary: 0x47f2ff, wire: false };
-    this.hintCell = null; this.lastMoveCell = null; this.pulseOwner = -1; this.players = [];
+    this.hintCell = null; this.pulseOwner = -1; this.players = [];
     this.t = 0;
     this.skinId = "default"; this.skin = null;   // active orb skin + its textures
     this.fliers = null; this.flightLayer = null; this._waves = new Map();   // travelling orbs (see launch)
@@ -219,11 +179,11 @@ export class GPUBoard {
         const border = mk(this.tex.border);
         const hatch = mk(this.tex.hatch); hatch.visible = false;
         hatch.width = hatch.height = this.size * 0.82;
-        const lastMv = mk(this.tex.borderThick); lastMv.tint = 0xffd700; lastMv.visible = false;
+        const ring = mk(this.tex.borderThick); ring.tint = 0xffd700; ring.visible = false;
         const content = new PIXI.Container();
-        root.addChild(glow, bg, hatch, border, content, lastMv);
+        root.addChild(glow, bg, hatch, border, content, ring);
         this.board.addChild(root);
-        this.cells[y * cols + x] = { root, bg, border, hatch, glow, content, lastMv, x, y,
+        this.cells[y * cols + x] = { root, bg, border, hatch, glow, content, ring, x, y,
           state: { owner: -1, count: 0, blocked: false, critical: false }, pressT: 0, popT: 0, landT: 0 };
       }
     }
@@ -241,8 +201,7 @@ export class GPUBoard {
     this.app.view.style.width = w + "px";
     this.app.view.style.height = h + "px";
     if (this.tex) for (const t of Object.values(this.tex)) {
-      if (Array.isArray(t)) t.forEach(x => x?.destroy?.(true));
-      else t?.destroy?.(true);
+      t?.destroy?.(true);
     }
     this.tex = makeTextures(this.app, size);
     this._buildSkinTex();
@@ -309,7 +268,7 @@ export class GPUBoard {
     const s = c.state, th = this.theme;
     if (s.hidden) {                       // custom-board hole: no tile, no border
       c.bg.visible = false; c.border.visible = false; c.glow.visible = false;
-      c.lastMv.visible = false; c.hatch.visible = false;
+      c.ring.visible = false; c.hatch.visible = false;
       return;
     }
     c.border.visible = true;
@@ -355,17 +314,15 @@ export class GPUBoard {
       const wrap = new PIXI.Container();
       const s = new PIXI.Sprite(this.tex.orb); s.anchor.set(0.5);
       const d = new PIXI.Sprite(PIXI.Texture.EMPTY); d.anchor.set(0.5); d.visible = false;  // skin detail, untinted
-      const m = new PIXI.Sprite(this.tex.marks[0]); m.anchor.set(0.5); m.visible = false;
-      wrap.addChild(s, d, m);
+      wrap.addChild(s, d);
       wrap.visible = false;
-      return { wrap, s, d, m };
+      return { wrap, s, d };
     };
     const o1 = mkWrap(), o2 = mkWrap();
     const bomb = new PIXI.Sprite(this.tex.bomb); bomb.anchor.set(0.5); bomb.visible = false;
     const spark = new PIXI.Sprite(this.tex.spark); spark.anchor.set(0.5); spark.visible = false;
-    const bmark = new PIXI.Sprite(this.tex.marks[0]); bmark.anchor.set(0.5); bmark.visible = false;
-    c.content.addChild(o1.wrap, o2.wrap, bomb, spark, bmark);
-    c.parts = { o1, o2, bomb, spark, bmark };
+    c.content.addChild(o1.wrap, o2.wrap, bomb, spark);
+    c.parts = { o1, o2, bomb, spark };
     c.spark = spark;
     return c.parts;
   }
@@ -378,16 +335,12 @@ export class GPUBoard {
     const P = this._ensureParts(c);
 
     if (c.state.hidden || c.state.blocked || data.count === 0) {
-      P.o1.wrap.visible = P.o2.wrap.visible = P.bomb.visible = P.spark.visible = P.bmark.visible = false;
+      P.o1.wrap.visible = P.o2.wrap.visible = P.bomb.visible = P.spark.visible = false;
       return;
     }
 
     const tint = colorStr ? cssColor(colorStr) : this._ownerColor(data.owner);
-    const cb = document.body.classList.contains("colorblind-mode") ||
-               document.body.classList.contains("many-players");   // 5+ seats: shapes always
     const oS = this.orbScale();
-    const M = this.tex.marks.length;
-    const markTex = this.tex.marks[((data.owner % M) + M) % M];
 
     const setOrb = (o, scale, px) => {
       o.wrap.visible = true;
@@ -400,11 +353,6 @@ export class GPUBoard {
       if (sk) {
         o.d.texture = sk.detail;
         o.d.width = o.d.height = this.size * scale * oS;
-      }
-      o.m.visible = cb;
-      if (cb) {
-        o.m.texture = markTex;
-        o.m.width = o.m.height = this.size * scale * oS * 0.6;
       }
     };
 
@@ -420,15 +368,12 @@ export class GPUBoard {
       o.d.visible = true;
       o.d.texture = face.detail;
       o.d.width = o.d.height = this.size * 0.86 * oS;
-      o.m.visible = cb;
-      if (cb) { o.m.texture = markTex; o.m.width = o.m.height = this.size * 0.32 * oS; }
       const hot = data.count >= 3;                       // fuse spark still warns
       P.spark.visible = hot;
       if (hot) {
         P.spark.position.set(this.size * 0.3, -this.size * 0.34);
         P.spark.width = P.spark.height = this.size * 0.24;
       }
-      P.bmark.visible = false;
       return;
     }
 
@@ -440,18 +385,12 @@ export class GPUBoard {
       P.spark.visible = true;
       P.spark.position.set(this.size * 0.18, -this.size * 0.42);
       P.spark.width = P.spark.height = this.size * 0.28;
-      P.bmark.visible = cb;
-      if (cb) {
-        P.bmark.texture = markTex;
-        P.bmark.width = P.bmark.height = this.size * 0.4;
-        P.bmark.position.set(0, this.size * 0.05);
-      }
     } else if (data.count === 2) {
-      P.bomb.visible = P.spark.visible = P.bmark.visible = false;
+      P.bomb.visible = P.spark.visible = false;
       setOrb(P.o1, 0.44, -this.size * 0.22);
       setOrb(P.o2, 0.44, this.size * 0.22);
     } else {
-      P.bomb.visible = P.spark.visible = P.bmark.visible = false;
+      P.bomb.visible = P.spark.visible = false;
       P.o2.wrap.visible = false;
       setOrb(P.o1, 0.72, 0);
     }
@@ -685,13 +624,6 @@ export class GPUBoard {
   press(x, y, on) { const c = this.cells[y * this.cols + x]; if (c) this._pressAnim(c, on); }
   _pressAnim(c, on) { c.pressT = on ? 1 : 0; if (!on) c.root.scale.set(1); }
 
-  lastMove(x, y) {
-    if (this.lastMoveCell) this.lastMoveCell.lastMv.visible = false;
-    const c = x >= 0 ? this.cells[y * this.cols + x] : null;
-    this.lastMoveCell = c || null;
-    if (c) c.lastMv.visible = true;
-  }
-
   hint(x, y) {
     this.hintCell = this.cells[y * this.cols + x] || null;
     this.board.alpha = 1;
@@ -701,8 +633,8 @@ export class GPUBoard {
     if (this.hintCell && this.hintCell.root.destroyed) this.hintCell = null;   // board was rebuilt while a hint was showing
     if (this.hintCell) {
       this.hintCell.root.scale.set(1);
-      this.hintCell.lastMv.visible = (this.hintCell === this.lastMoveCell);
-      this.hintCell.lastMv.alpha = 1;
+      this.hintCell.ring.visible = false;
+      this.hintCell.ring.alpha = 1;
     }
     this.hintCell = null;
     for (const c of this.cells) if (c) c.root.alpha = 1;
@@ -759,8 +691,8 @@ export class GPUBoard {
     if (this.hintCell) {
       const k = 1 + 0.1 * Math.sin(this.t * 0.25);
       this.hintCell.root.scale.set(k);
-      this.hintCell.lastMv.visible = true;
-      this.hintCell.lastMv.alpha = 0.7 + 0.3 * Math.sin(this.t * 0.3);
+      this.hintCell.ring.visible = true;
+      this.hintCell.ring.alpha = 0.7 + 0.3 * Math.sin(this.t * 0.3);
     }
   }
 }

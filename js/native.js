@@ -10,15 +10,6 @@
   // No "install app" button inside the installed app.
   var inst = $("installBtn"); if (inst) inst.remove();
 
-  // No real ads yet: reward buttons become plain free rewards.
-  if (BUILD.noAds) {
-    var w = $("watchAdBtn"); if (w && !BUILD.ads) w.textContent = "🎁 Get 3 free hints";   // with real ads the game labels it
-    var s1 = $("sagaSkipBtn"); if (s1) s1.textContent = "⏭ Skip Level";
-    var s2 = $("modalSkipBtn"); if (s2) s2.textContent = "⏭ Skip Level";
-  }
-  // The lag tip points to "the web version"; in the app, just point to the setting.
-  var pn = document.querySelector("#perfNote .pn-text span");
-  if (pn) pn.innerHTML = "Set <b>Graphics → Low</b> and try the <b>Classic</b> theme for silky-smooth chains.";
   if (BUILD.tester) document.title = "Chain Burst (Test)";
 
   // Android back button: close whatever is on top, else leave the match, else exit.
@@ -43,8 +34,8 @@
     ["gameModal", "modalMenuBtn"],
   ];
   App.addListener("backButton", function () {
-    var pw = $("paywallSheet");
-    if (pw && pw.classList.contains("active")) { $("paywallClose").click(); return; }
+    var ul = $("unlockSheet");
+    if (ul && ul.classList.contains("active")) { $("unlockClose").click(); return; }
     var sheet = $("systemSidebar");
     if (sheet && sheet.classList.contains("active")) { $("closeSidebar").click(); return; }
     for (var i = 0; i < closers.length; i++) {
