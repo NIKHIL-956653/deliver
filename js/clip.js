@@ -23,7 +23,7 @@ const MIN_WAVES   = 4;      // below this the chain isn't worth sharing
 const PREF_KEY    = "neon_clips_on";
 
 let rec = null;             // active MediaRecorder
-let chunks = [];
+let chunks = [];            // footage of the active recording (each recording gets its own array)
 let lastBlob = null;        // most recent finished clip
 let lastWaves = 0;
 let stopTimer = null;
@@ -55,7 +55,7 @@ export function clipsSupported(canvas) {
   return !!(canvas && typeof canvas.captureStream === "function" && pickMime());
 }
 
-export function clipsEnabled() { return localStorage.getItem(PREF_KEY) !== "0"; }
+export function clipsEnabled() { return localStorage.getItem(PREF_KEY) === "1"; }   // off unless turned on: filming slows phones down
 export function setClipsEnabled(on) { localStorage.setItem(PREF_KEY, on ? "1" : "0"); }
 
 /* ── recording ────────────────────────────────────────────────────────────── */
@@ -67,8 +67,8 @@ export function startClip(canvas) {
   try {
     const stream = canvas.captureStream(30);
     rec = new MediaRecorder(stream, { mimeType: pickMime(), videoBitsPerSecond: 4_000_000 });
-    chunks = [];
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const own = chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) own.push(e.data); };
     rec.start(250);                       // timeslice keeps memory flat
     stopTimer = setTimeout(() => stopClip(0), MAX_MS);
   } catch (e) {
@@ -84,16 +84,17 @@ export function startClip(canvas) {
 export function stopClip(waves) {
   clearTimeout(stopTimer); stopTimer = null;
   const r = rec; rec = null;
-  lastWaves = waves || 0;
-  if (!r) { lastBlob = null; return Promise.resolve(null); }
+  const own = chunks; chunks = [];         // the next move may start filming before this one is packed
+  const n = waves || 0;
+  if (!r) return Promise.resolve(null);
   return new Promise(resolve => {
     r.onstop = () => {
-      const keep = lastWaves >= MIN_WAVES && chunks.length > 0;
-      lastBlob = keep ? new Blob(chunks, { type: r.mimeType || "video/webm" }) : null;
-      chunks = [];
+      const keep = n >= MIN_WAVES && own.length > 0;
+      lastBlob = keep ? new Blob(own, { type: r.mimeType || "video/webm" }) : null;
+      lastWaves = n;
       resolve(lastBlob);
     };
-    try { r.stop(); } catch { chunks = []; lastBlob = null; resolve(null); }
+    try { r.stop(); } catch { resolve(null); }
   });
 }
 

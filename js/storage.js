@@ -66,17 +66,6 @@ export function getSavedTheme() {
     return data.settings.theme;
 }
 
-export function saveColorblindMode(enabled) {
-    const data = loadData();
-    data.settings.colorblind = !!enabled;
-    saveData(data);
-}
-
-export function getColorblindMode() {
-    const data = loadData();
-    return !!data.settings.colorblind;
-}
-
 // ── XP FUNCTIONS ──────────────────────────────────────────────────────────────
 export function getXPInfo() {
     const data = loadData();

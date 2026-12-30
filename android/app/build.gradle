@@ -40,8 +40,8 @@ android {
         }
     }
 
-    // play   = the Google Play app (levels unlock in order)
-    // friends = the friends' test app: every level open, installs next to the Play app
+    // play   = the Google Play app (real ads)
+    // friends = the friends' test app: no ads, testing switches, installs next to the Play app
     flavorDimensions = ["channel"]
     productFlavors {
         play {
