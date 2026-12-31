@@ -9,4 +9,5 @@ window.NEON_BUILD = {
   hideTestLevels: true,  // leave out the five "Test" saga levels
   tester: false,
   ads: false,            // real AdMob ads: Play build only
+  billing: false,        // Google Play purchases: Play build only
 };

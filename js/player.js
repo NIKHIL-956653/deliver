@@ -1,4 +1,4 @@
-const $ = s => document.querySelector(s);
+// js/player.js — one card per player in the Match setup sheet: colour, name, Human / Easy AI / Hard AI.
 const el = (t, c, attrs = {}) => {
     const n = document.createElement(t);
     if (c) n.className = c;
@@ -9,10 +9,11 @@ const el = (t, c, attrs = {}) => {
 // Eight seats. The first six are unchanged so existing saved players keep their
 // colour; cyan and pink extend it.
 export const defaultColors = ["#ff4757", "#1e90ff", "#2ed573", "#ecc668", "#FFA500", "#800080", "#00e5ff", "#ff5ec4"];
+const SEAT_TYPES = [["human", "👤 Human"], ["easy", "🤖 Easy"], ["hard", "💀 Hard"]];
 
-export function buildPlayerSettings(count, players, playerTypes, resetFunc, updateFunc, current) {
-  const container = $("#playerSettingsContainer");
-  container.innerHTML = "";
+export function buildPlayerSettings(count, players, playerTypes, resetFunc, updateFunc) {
+  const container = document.getElementById("playerSettingsContainer");
+  container.replaceChildren();
 
   if (players.length !== count) {
       players.length = count;
@@ -25,38 +26,32 @@ export function buildPlayerSettings(count, players, playerTypes, resetFunc, upda
   }
 
   for (let i = 0; i < count; i++) {
-    const div = el("div", "player-setting");
-    const labelName = el("label", ""); labelName.textContent = `Player ${i + 1} Name: `;
-    const nameInput = el("input", "", { type: "text", placeholder: `Player ${i + 1}`, value: players[i].name });
-    labelName.appendChild(nameInput);
+    const seat = el("div", "seat");
+    seat.style.setProperty("--seat", players[i].color);
 
-    const typeSelect = el("select", "");
-    // REMOVED MEDIUM OPTION - Easy and Hard Only
-    typeSelect.innerHTML = `
-      <option value="human" ${playerTypes[i].type === 'human' ? 'selected' : ''}>Human</option>
-      <option value="easy" ${playerTypes[i].difficulty === 'easy' ? 'selected' : ''}>Easy (Smart)</option>
-      <option value="hard" ${playerTypes[i].difficulty === 'hard' ? 'selected' : ''}>Hard (Master 💀)</option>
-    `;
-    
-    const labelP = el("label", ""); labelP.textContent = ` Color: `;
-    const colorInput = el("input", "", { type: "color", value: players[i].color });
-    labelP.appendChild(colorInput);
+    const color = el("input", "seat-color", { type: "color", "aria-label": `Player ${i + 1} colour` });
+    color.value = players[i].color;
+    color.addEventListener("input", () => { players[i].color = color.value; seat.style.setProperty("--seat", color.value); updateFunc(); });
 
-    nameInput.addEventListener("input", (e) => {
-      players[i].name = e.target.value.trim() || `Player ${i + 1}`;
-      updateFunc(false);
-    });
-    colorInput.addEventListener("input", (e) => {
-      players[i].color = e.target.value;
-      updateFunc(false);
-    });
-    typeSelect.addEventListener("change", (e) => {
-      const val = e.target.value;
-      playerTypes[i] = (val === "human") ? { type: "human", difficulty: null } : { type: "ai", difficulty: val };
-      if (i === current) updateFunc(true);
-    });
+    const name = el("input", "seat-name", { type: "text", maxlength: "14", placeholder: `Player ${i + 1}`, "aria-label": `Player ${i + 1} name` });
+    name.value = players[i].name;
+    name.addEventListener("input", () => { players[i].name = name.value.trim() || `Player ${i + 1}`; updateFunc(); });
 
-    div.append(labelName, typeSelect, labelP);
-    container.appendChild(div);
+    const types = el("div", "seat-types");
+    const now = () => playerTypes[i].type === "human" ? "human" : playerTypes[i].difficulty;
+    const buttons = SEAT_TYPES.map(([val, label]) => {
+      const b = el("button", "chip", { type: "button" });
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        playerTypes[i] = val === "human" ? { type: "human", difficulty: null } : { type: "ai", difficulty: val };
+        paint(); updateFunc();
+      });
+      return b;
+    });
+    const paint = () => buttons.forEach((b, k) => b.classList.toggle("active", SEAT_TYPES[k][0] === now()));
+    paint();
+    types.append(...buttons);
+    seat.append(color, name, types);
+    container.appendChild(seat);
   }
 }

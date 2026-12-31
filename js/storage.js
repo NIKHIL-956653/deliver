@@ -111,7 +111,28 @@ export function getCoins() {
     return data.settings.coins || 0;
 }
 
+// Coin book, for cloud save: { deviceId: { i: coins ever received, o: coins ever spent } }. Both numbers only
+// go up, so two phones can be joined without losing coins and without giving spent coins back
+// (balance = everything received - everything spent). settings.coins stays the number the game uses.
+const LEDGER_KEY = 'neon_coin_ledger', DEVICE_KEY = 'neon_cloud_dev';
+export function deviceId() {
+    let d = localStorage.getItem(DEVICE_KEY);
+    if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem(DEVICE_KEY, d); }
+    return d;
+}
+/** Books a change (call BEFORE the balance is saved). With no arguments: just makes sure the book exists. */
+export function bookCoins(received = 0, spent = 0) {
+    let l; try { l = JSON.parse(localStorage.getItem(LEDGER_KEY)); } catch { l = null; }
+    if (!l || typeof l !== 'object') l = {};
+    const id = deviceId();
+    // Very first entry: the coins this save already had (versions before 1.2 kept no book).
+    const mine = l[id] ||= { i: Object.keys(l).length ? 0 : getCoins(), o: 0 };
+    mine.i += received; mine.o += spent;
+    localStorage.setItem(LEDGER_KEY, JSON.stringify(l));
+}
+
 export function addCoins(amount) {
+    bookCoins(amount, 0);
     const data = loadData();
     data.settings.coins = (data.settings.coins || 0) + amount;
     saveData(data);
@@ -122,6 +143,7 @@ export function spendCoins(amount) {
     const data = loadData();
     const current = data.settings.coins || 0;
     if (current < amount) return false;
+    bookCoins(0, amount);
     data.settings.coins = current - amount;
     saveData(data);
     return true;

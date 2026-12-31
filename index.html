@@ -211,39 +211,30 @@
   </div>
 
   <div id="mainMenu" class="screen active" style="display:none;">
-    <div class="menu-wrap">
+    <!-- ── TOP BAR: player, coins, stars, settings ─────────────────── -->
+    <header class="top-bar">
+      <button id="statsBtn" class="tb-player" type="button" aria-label="Your stats">
+        <span class="pc-avatar" id="pcAvatar"></span>
+        <span class="tb-name">
+          <span id="xpRankName" class="pc-rank">Rookie</span>
+          <span class="xp-bar-track"><span id="xpBarFill" class="xp-bar-fill" style="width:0%"></span></span>
+          <span id="xpAmount" class="pc-xp">0 XP</span>
+        </span>
+      </button>
+      <button id="coinPill" class="tb-pill" type="button" aria-label="Coins, open the shop">🪙 <b id="coinDisplay">0</b><i>+</i></button>
+      <span class="tb-pill" aria-label="Stars">⭐ <b id="msStars">0</b></span>
+      <button id="menuSettingsBtn" class="tb-gear" type="button" aria-label="Settings">⚙️</button>
+    </header>
 
-      <!-- ── PROFILE HEADER ───────────────────────────────────────── -->
-      <section class="profile-card">
-        <div class="pc-top">
-          <div class="pc-id">
-            <div class="pc-avatar" id="pcAvatar"></div>
-            <div class="pc-name">
-              <span id="xpRankName" class="pc-rank">Rookie</span>
-              <span id="xpAmount" class="pc-xp">0 XP</span>
-            </div>
-          </div>
-          <div class="pc-right">
-            <button class="ps-claim ad-coins-btn" type="button" style="display:none">📺 +50</button>
-            <button id="claimCoinsBtn" class="ps-claim" type="button">🎁 +25</button>
-          </div>
-        </div>
-        <div class="xp-bar-section">
-          <div class="xp-bar-track"><div id="xpBarFill" class="xp-bar-fill" style="width:0%"></div></div>
-        </div>
-        <button id="statsBtn" class="pc-stats" type="button" title="Open stats">
-          <span class="pc-stat"><b id="coinDisplay" class="coin-display">0</b><i>COINS</i></span>
-          <span class="pc-stat"><b id="msStreak" class="c-orange">0</b><i>STREAK</i></span>
-          <span class="pc-stat"><b id="msWins">0</b><i>AI WINS</i></span>
-          <span class="pc-stat"><b id="msStars" class="c-gold">0</b><i>STARS</i></span>
-        </button>
-        <button id="cloudSignInBtn" class="cloud-row" type="button" style="display:none">☁ Sign in to save progress</button>
-        <div id="cloudStatus" class="cloud-row cloud-ok" style="display:none"></div>
-        <div id="streakDisplay" class="streak-display" style="display:none"></div>
-        <div id="winStreakMenu" class="win-streak-menu" style="display:none;"></div>
-      </section>
+    <!-- ── PLAY PAGE ───────────────────────────────────────────────── -->
+    <div class="menu-wrap menu-page active" data-page="play">
+      <button id="chestBtn" class="chest" type="button">
+        <span class="chest-ic">🎁</span>
+        <span class="chest-mid"><span id="chestText">0 / 500 XP</span><span class="chest-track"><span id="chestFill"></span></span></span>
+        <span id="chestPrize" class="chest-prize">+30 🪙</span>
+      </button>
 
-      <!-- ── RESUME (shown only when a match was interrupted) ─────── -->
+      <!-- shown only when a match was interrupted -->
       <section id="resumeCard" class="resume-card" style="display:none">
         <div class="rc-text">
           <span class="rc-kicker">UNFINISHED MATCH</span>
@@ -256,25 +247,45 @@
         </div>
       </section>
 
-      <!-- ── MODE CARDS ───────────────────────────────────────────── -->
-      <div class="menu-label">PLAY</div>
-      <div class="mode-cards">
-        <button class="mode-card selected" data-mode="normal" type="button">
-          <span class="mc-icon">🎮</span>
-          <span class="mc-name">Quick</span>
-          <span class="mc-sub" id="mcSubNormal">vs AI</span>
-        </button>
-        <button class="mode-card" data-mode="saga" type="button">
-          <span class="mc-icon">🗺️</span>
-          <span class="mc-name">Saga</span>
-          <span class="mc-sub" id="mcSubSaga">95 levels</span>
-        </button>
-        <button class="mode-card" data-mode="timeAttack" type="button">
-          <span class="mc-icon">⏱️</span>
-          <span class="mc-name">Blitz</span>
-          <span class="mc-sub" id="mcSubTime">120s</span>
-        </button>
+      <div class="stage">
+        <div class="rail">
+          <button id="noAdsTile" class="tile red" type="button" style="display:none"><span class="t-ic">🚫</span><b>No ads</b><small></small></button>
+          <button id="claimCoinsBtn" class="tile gold" type="button"><span class="t-ic">🎁</span><b>Gift</b><small>+25 🪙</small></button>
+          <button class="tile gold ad-coins-btn" type="button" style="display:none"><span class="t-ic">📺</span><b>Watch ad</b><small>+50 🪙</small></button>
+          <button id="goalsBtn" class="tile" type="button"><span class="t-ic">🎯</span><b>Goals</b><small></small></button>
+        </div>
+
+        <section class="hero">
+          <div class="mode-cards">
+            <button class="mode-card" data-mode="saga" type="button">Saga</button>
+            <button class="mode-card selected" data-mode="normal" type="button">Quick</button>
+            <button class="mode-card" data-mode="timeAttack" type="button">Blitz</button>
+          </div>
+          <div id="heroTitle" class="hero-title"></div>
+          <div id="heroSub" class="hero-sub"></div>
+          <button id="heroBoard" class="hero-board" type="button" aria-label="Preview"></button>
+          <div id="heroSeats" class="hero-seats"></div>
+          <button id="setupBtn" class="setup-btn" type="button"><span id="setupText"></span><i>Change</i></button>
+        </section>
+
+        <div class="rail">
+          <button id="dailyChallengeBtn" class="tile gold" type="button"><span class="t-ic">⚡</span><b>Daily</b><small></small></button>
+          <button id="survivalBtn" class="tile" type="button"><span class="t-ic">🛡</span><b>Survival</b><small></small></button>
+          <button id="customBoardBtn" class="tile" type="button"><span class="t-ic">🎨</span><b>Custom</b><small>board</small></button>
+          <button id="puzzleBtn" class="tile" type="button"><span class="t-ic">🧩</span><b>Puzzle</b><small></small></button>
+        </div>
       </div>
+
+      <button id="startGameBtn" class="play-btn" type="button">▶ START</button>
+      <button id="allLevelsBtn" class="link-btn" type="button">🗺 All levels</button>
+
+      <div id="streakDisplay" class="streak-display" style="display:none"></div>
+      <div id="winStreakMenu" class="win-streak-menu" style="display:none;"></div>
+      <button id="cloudSignInBtn" class="cloud-row" type="button" style="display:none">☁ Sign in to save progress</button>
+      <div id="cloudStatus" class="cloud-row cloud-ok" style="display:none"></div>
+      <div id="nextAchHint" class="next-ach-hint"></div>
+      <button id="installBtn" class="install-btn" type="button" style="display:none">📲 Install app — play offline</button>
+      <!-- 🧪 VIRTUAL PVP · TESTING PHASE 1 — the menu button is gone; code and #vpvpModal kept -->
 
       <!-- Hidden selects kept for JS compatibility -->
       <select id="gameModeSelect" style="display:none">
@@ -283,9 +294,54 @@
         <option value="saga">Saga Mode</option>
       </select>
       <select id="themeSelect" style="display:none"><option value="default">Neon</option><option value="theme-matrix">Matrix</option><option value="theme-magma">Magma</option><option value="theme-ice">Ice</option><option value="theme-void">Void</option><option value="theme-electric">Storm</option><option value="theme-ocean">Deep Ocean</option><option value="theme-synthwave">Synthwave</option><option value="theme-sakura">Sakura</option><option value="theme-amoled">Pure Black</option><option value="theme-aurora">Aurora</option><option value="theme-nebula">Nebula</option><option value="theme-royal">Royal Gold</option><option value="theme-circuit">Circuit Board</option></select>
+    </div>
 
-      <!-- ── OPTIONS (chips bound to the hidden selects) ──────────── -->
-      <section class="mode-options">
+    <!-- ── SHOP PAGE (filled by js/menu.js) ────────────────────────── -->
+    <div id="shopPage" class="menu-wrap menu-page" data-page="shop">
+      <h2 class="page-title">Shop</h2>
+      <div id="shopMoney"></div>
+      <div class="shop-head">FREE COINS</div>
+      <div class="shop-free">
+        <button id="shopClaimBtn" class="shop-row" type="button"></button>
+        <button class="shop-row ad-coins-btn" data-long="1" type="button" style="display:none"></button>
+        <button id="shopGoalsBtn" class="shop-row" type="button"></button>
+      </div>
+      <div class="shop-head">SPEND COINS</div>
+      <div class="shop-spend">
+        <button type="button" data-looks="looksThemes"><span>🎨</span><b>Themes</b><small>300 🪙</small></button>
+        <button type="button" data-looks="looksOrbs"><span>🔮</span><b>Orbs</b><small>from 200 🪙</small></button>
+        <button type="button" data-looks="looksBlasts"><span>💥</span><b>Blasts</b><small>200 🪙</small></button>
+      </div>
+      <div class="ss-note">Coins never buy hints or wins.</div>
+    </div>
+
+    <!-- ── LOOKS PAGE: themes, orb skins, blast skins ──────────────── -->
+    <div id="looksPage" class="menu-wrap menu-page" data-page="looks">
+      <h2 class="page-title">Looks</h2>
+      <div class="shop-head" id="looksThemes">THEMES</div>
+      <div id="looksThemeGrid" class="theme-grid"></div>
+      <div class="shop-head" id="looksOrbs">ORBS</div>
+      <div id="looksOrbGrid" class="skin-selector"></div>
+      <div class="shop-head" id="looksBlasts">BLASTS</div>
+      <div id="looksBlastGrid" class="skin-selector"></div>
+    </div>
+
+    <!-- ── BOTTOM TABS ─────────────────────────────────────────────── -->
+    <nav class="bottom-nav">
+      <button type="button" class="bn" id="bnShop"><span class="bn-ic">🛒</span>Shop<i id="shopDot" class="bn-dot"></i></button>
+      <button type="button" class="bn" id="bnLooks"><span class="bn-ic">🎨</span>Looks</button>
+      <button type="button" class="bn bn-play active" id="bnHome"><span class="bn-ic">⚔️</span>Play</button>
+      <button type="button" class="bn" id="leaderboardBtn"><span class="bn-ic">🌐</span>Ranks</button>
+      <button type="button" class="bn" id="achievementsBtn"><span class="bn-ic">🏆</span>Trophies</button>
+      <button type="button" class="bn" id="replaysBtn"><span class="bn-ic">📽️</span>Replays</button>
+    </nav>
+  </div>
+
+  <!-- ── MATCH SETUP SHEET: opponents, board size, players ─────────── -->
+  <div id="setupBackdrop" class="ul-backdrop"></div>
+  <div id="setupSheet" class="ul-sheet setup-sheet" role="dialog" aria-modal="true" aria-label="Match setup">
+    <button id="setupClose" class="ul-close" type="button" aria-label="Close">×</button>
+    <div class="ul-title">Match setup</div>
         <div id="sagaControls" class="opt-rows" style="display:none;">
           <div class="opt-line">
             <span class="opt-label">Opponent</span>
@@ -358,37 +414,8 @@
             </div>
           </div>
         </div>
-
-        <details class="player-config-toggle" id="playerConfigToggle">
-          <summary>⚙️ Customize players &amp; AI opponents</summary>
-          <div id="playerSettingsContainer" class="player-settings-container"></div>
-        </details>
-      </section>
-
-      <!-- ── CTAs ─────────────────────────────────────────────────── -->
-      <div class="menu-footer">
-        <button id="startGameBtn" class="btn large primary">▶ START GAME</button>
-      </div>
-      <button id="dailyChallengeBtn" class="daily-cta">⚡ Daily Challenge</button>
-      <!-- 🧪 VIRTUAL PVP · TESTING PHASE 1 — the menu button is gone; code and #vpvpModal kept -->
-      <button id="customBoardBtn" class="custom-cta">🎨 Custom Board</button>
-      <button id="puzzleBtn" class="puzzle-cta">🧩 Puzzle Mode <span class="puzzle-tag">NEW</span></button>
-      <button id="survivalBtn" class="puzzle-cta survival-cta" type="button">🛡 Survival <span class="puzzle-tag">NEW</span></button>
-      <button id="goalsBtn" class="puzzle-cta goals-cta" type="button">🎯 Goals</button>
-
-      <div id="nextAchHint" class="next-ach-hint"></div>
-      <button id="installBtn" class="install-btn" type="button" style="display:none">📲 Install app — play offline</button>
-      <div class="daily-challenge-section" style="display:none;"></div>
-    </div>
-
-    <!-- ── BOTTOM NAV ───────────────────────────────────────────── -->
-    <nav class="bottom-nav">
-      <button type="button" class="bn active" id="bnHome"><span class="bn-ic">🏠</span>Home</button>
-      <button type="button" class="bn" id="leaderboardBtn"><span class="bn-ic">🌐</span>Ranks</button>
-      <button type="button" class="bn" id="achievementsBtn"><span class="bn-ic">🏆</span>Trophies</button>
-      <button type="button" class="bn" id="replaysBtn"><span class="bn-ic">📽️</span>Replays</button>
-      <button type="button" class="bn" id="menuSettingsBtn"><span class="bn-ic">⚙️</span>Settings</button>
-    </nav>
+    <div id="playerSettingsContainer" class="seats"></div>
+    <button id="setupDone" class="ul-btn ul-try" type="button">Done</button>
   </div>
 
   <!-- Live chain counter: punches bigger with every wave of a chain -->
@@ -775,6 +802,7 @@
       document.querySelectorAll('.ss-tab').forEach(x => x.classList.toggle('active', x === t));
       document.querySelectorAll('.ss-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === t.dataset.tab));
     }));
+    document.getElementById('looksThemeGrid').innerHTML = document.getElementById('themeSwatches').innerHTML;   // same swatches on the Looks page
     const themeSel = document.getElementById('sidebarThemeSelect');
     const paintSw = () => {
       document.querySelectorAll('.theme-sw').forEach(s => s.classList.toggle('active', s.dataset.theme === themeSel.value));
@@ -792,7 +820,7 @@
     document.getElementById('closeSidebar').addEventListener('click', closeSettings);
     // in-game gear button also gets the backdrop
     document.getElementById('sidebarToggle')?.addEventListener('click', () => { backdrop.classList.add('active'); setTimeout(paintSw, 0); });
-    document.getElementById('bnHome').addEventListener('click', () => document.querySelector('.menu-wrap').scrollIntoView({behavior:'smooth'}));
+    
     setTimeout(paintSw, 100);
   </script>
 

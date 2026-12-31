@@ -53,8 +53,10 @@ game.js  (main orchestrator — controls all game flow)
 ├── ghost.js              — ghost challenges: best run per saga level, NCG1 share codes
 ├── ads.js                — AdMob interstitials at breaks between games (Play app only; no-op elsewhere)
 ├── cloudsave.js          — optional Google Play Games sign-in + cloud save of progress (Play app only; no-op elsewhere)
+├── menu.js               — main menu: tabs (Shop / Looks / Play), level card, reward chest (500 XP = 30 coins), Shop page
+├── billing.js            — Google Play purchases: No ads + coin packs (Play app only; no-op elsewhere)
 ├── colorwheel.js         — colour wheel that replaces the system picker for every colour input
-└── celebrate.js          — win celebrations: one of five at random (stars, confetti, fireworks, shockwave, ribbons)
+└── celebrate.js          — win celebrations: Solar Burst, then one of five at random (stars, confetti, fireworks, shockwave, ribbons)
 ```
 
 **Core game rules:**
@@ -89,6 +91,9 @@ Capacitor 9 wraps the same web files. `npm run build:web` copies them into `www/
 - Flavors: `play` (Play Store: ads) and `friends` (tester app; Gradle forbids flavor names starting with "test") (`.tester` suffix, no ads, plus Settings > Game > TESTING: open all levels, add coins). Each flavor overrides `js/build-flags.js` from `android/app/src/<play|friends>/assets/public/js/`. The locks, prices and 3 hints per match are the same in every build, website included.
 - Every build sets `hideTestLevels`, which drops the five "Test" saga levels (ids 901-905). Puzzle Mode and Blitz are switched off by `HALT_PUZZLE` / `HALT_BLITZ` in `js/game.js` (code kept). The Seasonal Pack and Chain Lab are off as well: their menu buttons were removed from `index.html` (code kept, `HALT_SEASONS` hides the season trophy).
 - Ads: the `play` flavor sets `ads: true`. `js/ads.js` shows AdMob interstitials (`@capacitor-community/admob`) only between games, with a frequency cap and Google's consent form. IDs come from the `ADMOB_APP_ID` and `ADMOB_INTERSTITIAL_ID` Actions secrets or variables; without them the build uses Google's test IDs. The `friends` flavor has no ads. Rewarded ads (same file, `showRewarded`) give +3 hints or +50 coins when the player chooses to watch one (daily caps in `REWARD_CAPS`; unit from `ADMOB_REWARDED_ID`). If the app starts offline, `ads.js` retries (timer, `online` event, app back in front, ad button tap).
+- Theme / skin trials: first game free, then one rewarded ad = one more game (`REWARD_CAPS.looks` per day). `ADMOB_REWARDED_LOOK_ID` is an optional ad unit of its own for these; without it the `ADMOB_REWARDED_ID` unit is used.
+- Purchases: `js/billing.js` + `BillingPlugin.java` (Play Billing Library, one-time products), only when the `play` flavor sets `billing: true`. Product IDs, to be created in Play Console with exactly these names: `no_ads` (bought once; removes only the ads between games), `coins_500`, `coins_1500`, `coins_4000` (consumable). A product that is not active in Play Console is not shown. There is no server check of purchases.
+- Coins: `settings.coins` is the balance; `neon_coin_ledger` books coins received and spent per device, so a cloud merge neither loses coins nor returns spent ones. Change coins only with `addCoins` / `spendCoins`.
 - Cloud save: `js/cloudsave.js` talks to the local Capacitor plugin `PlayGamesPlugin.java` (Play Games Services v2 sign-in + Saved Games snapshot "progress"). It is active only when `game_services_project_id` in `android/app/src/main/res/values/strings.xml` holds the real Play Games project ID ("0" = off) and never in the `friends` flavor. Progress from another install is merged (best of both) in `mergeProgress`.
 - `js/native.js` runs only inside the app: Android back button, hides the PWA install button.
 - Builds run in GitHub Actions (`.github/workflows/android.yml`); signing uses the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` secrets. versionCode = workflow run number; versionName = `package.json` version.

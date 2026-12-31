@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, claude/project-thread-s61v6t]
+    branches: [main]
     paths: &app_paths
       - "ios/**"
       - "js/**"
@@ -109,12 +109,6 @@ jobs:
           name: iphone-screenshot-and-logs
           path: out/
           if-no-files-found: ignore
-
-      - name: TEMP show screenshot
-        if: always()
-        run: |
-          sips -s format jpeg -s formatOptions 60 -Z 1100 out/iphone.png --out s.jpg > /dev/null
-          echo "IMGSTART"; base64 -b 200 -i s.jpg | sed 's/^/IMG:/'; echo "IMGEND"
 
       - name: Release archive (unsigned)
         run: |
