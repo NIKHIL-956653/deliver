@@ -3093,16 +3093,12 @@ function advanceTurn() {
 }
 
 // Cheap per-turn visuals: no cell re-render (that was 144 innerHTML rebuilds on 12×12).
-// Colour sweep across the board in the new player's colour + badge pop; on desktop,
-// pulse the current player's cells by toggling a class only.
+// Colour sweep across the board and the whole board's glow in the new player's colour,
+// plus a badge pop.
 function refreshTurnVisuals() {
   const color = players[current]?.color || "#47f2ff";
   if (gpu) {
-    gpu.setPulseOwner(current);
-  } else {
-    for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++)
-        boardEl.children[y * cols + x]?.classList.toggle("pulse", board[y][x].owner === current);
+    gpu.setPulseOwner(current);                  // without WebGL, style.css does it from --turn
   }
   highlightLastMove();
   const sweepEl = (gpu || document.body.classList.contains("board-wire")) ? boardEl.parentElement : boardEl;

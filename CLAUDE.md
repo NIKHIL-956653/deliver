@@ -41,7 +41,7 @@ game.js  (main orchestrator — controls all game flow)
 ├── matrix.js             — Matrix theme canvas background (falling characters)
 ├── magma.js              — Magma theme canvas background (falling fire particles)
 ├── ambient.js            — shared animated backgrounds (meteor rain on the default Neon theme; rain, bubbles, petals, stars, aurora, nebula, royal, circuit)
-├── movemark.js           — onboarding target, reduce-motion setting (no dots, "=" marks or threat markers; the glow of owned cells, brighter on that player's turn, and the soft gold last-played cell live in renderer.js / style.css)
+├── movemark.js           — onboarding target, reduce-motion setting (no dots, "=" marks or threat markers; the whole-board glow in the current player's colour and the soft gold last-played cell live in renderer.js / style.css)
 ├── unlocks.js            — what the player owns: themes, orb skins, blast skins, saga levels; coin prices; one-game free samples
 ├── unlocksheet.js        — bottom sheet for a locked item (try free / buy), level preview, toast()
 ├── saga.js               — which saga levels are open: chapters of 10, 20 of 30 stars opens the next; turns wide boards on tall phones

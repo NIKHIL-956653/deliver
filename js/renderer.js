@@ -59,8 +59,9 @@ function makeTextures(app, size) {
   c2.beginPath(); c2.ellipse(os * 0.38, os * 0.3, os * 0.14, os * 0.09, -0.5, 0, Math.PI * 2); c2.fill();
   t.orb = PIXI.Texture.from(oc);
 
-  // owned-cell light: a soft fill that gets brighter towards the edges (tinted with the
-  // owner's colour). Normal blending, so a full board still draws in one batch.
+  // turn light: glows along the cell's edges, clear in the middle. Every cell carries it in
+  // the colour of the player whose turn it is, so the whole board glows. Normal blending,
+  // so a full board still draws in one batch.
   const ls = Math.max(32, Math.round(size * 1.5)), e = ls * 0.42;
   const lc = document.createElement("canvas"); lc.width = lc.height = ls;
   const l2 = lc.getContext("2d");
@@ -68,10 +69,10 @@ function makeTextures(app, size) {
   l2.beginPath(); l2.moveTo(lr, 0);
   l2.arcTo(ls, 0, ls, ls, lr); l2.arcTo(ls, ls, 0, ls, lr); l2.arcTo(0, ls, 0, 0, lr); l2.arcTo(0, 0, ls, 0, lr);
   l2.closePath(); l2.clip();
-  l2.fillStyle = "rgba(255,255,255,0.3)"; l2.fillRect(0, 0, ls, ls);
+  l2.fillStyle = "rgba(255,255,255,0.05)"; l2.fillRect(0, 0, ls, ls);
   for (const [x0, y0, x1, y1] of [[0, 0, e, 0], [ls, 0, ls - e, 0], [0, 0, 0, e], [0, ls, 0, ls - e]]) {
     const lg = l2.createLinearGradient(x0, y0, x1, y1);
-    lg.addColorStop(0, "rgba(255,255,255,0.7)"); lg.addColorStop(0.45, "rgba(255,255,255,0.2)"); lg.addColorStop(1, "rgba(255,255,255,0)");
+    lg.addColorStop(0, "rgba(255,255,255,0.75)"); lg.addColorStop(0.4, "rgba(255,255,255,0.22)"); lg.addColorStop(1, "rgba(255,255,255,0)");
     l2.fillStyle = lg; l2.fillRect(0, 0, ls, ls);
   }
   t.light = PIXI.Texture.from(lc);
@@ -113,7 +114,8 @@ function makeTextures(app, size) {
   return t;
 }
 
-const GLOW_IDLE = 0.32, GLOW_TURN = 0.7;   // light in an owned cell: waiting / that player's turn
+const TURN_LIGHT = 0.6;          // turn light on every cell at rest; it breathes up to 1
+const TILE_ALPHA = 0.3;          // tiles stay see-through so the moving background shows
 
 export class GPUBoard {
   static available() { return typeof PIXI !== "undefined" && webglAvailable(); }
@@ -189,7 +191,7 @@ export class GPUBoard {
         hatch.width = hatch.height = this.size * 0.82;
         const ring = mk(this.tex.borderThick); ring.tint = 0xffd700; ring.visible = false;
         const gold = new PIXI.Container(); gold.visible = false;      // last played cell
-        const gl = mk(this.tex.light); gl.tint = 0xffd700; gl.alpha = 0.25; gl.width = gl.height = this.size;
+        const gl = mk(this.tex.light); gl.tint = 0xffd700; gl.alpha = 0.7; gl.width = gl.height = this.size;
         const gr = mk(this.tex.border); gr.tint = 0xffd700;
         gold.addChild(gl, gr);
         const content = new PIXI.Container();
@@ -268,7 +270,7 @@ export class GPUBoard {
     const primary = cs.getPropertyValue("--primary").trim() || "#47f2ff";
     this.theme = {
       wire,
-      cellBg: cssColor(cellBg), cellBgA: wire ? 0 : cssAlpha(cellBg),
+      cellBg: cssColor(cellBg), cellBgA: wire ? 0 : Math.min(TILE_ALPHA, cssAlpha(cellBg)),
       border: wire ? cssColor(primary) : cssColor(borderC),
       borderA: wire ? 0.85 : Math.max(0.35, cssAlpha(borderC)),
       primary: cssColor(primary),
@@ -298,8 +300,8 @@ export class GPUBoard {
     if (s.critical) { c.border.tint = 0xff3b3b; c.border.alpha = 1; }
     else if (s.owner !== -1) { c.border.tint = this._ownerColor(s.owner); c.border.alpha = 0.9; }
     else { c.border.tint = th.border; c.border.alpha = th.borderA; }
-    c.glow.visible = s.owner !== -1;
-    if (c.glow.visible) { c.glow.tint = this._ownerColor(s.owner); c.glow.alpha = s.owner === this.pulseOwner ? GLOW_TURN : GLOW_IDLE; }
+    c.glow.visible = this.pulseOwner >= 0 && !c.gold.visible;
+    if (c.glow.visible) { c.glow.tint = this._ownerColor(this.pulseOwner); c.glow.alpha = TURN_LIGHT; }
   }
 
   // ── cell content ───────────────────────────────────────────────────────────
@@ -653,7 +655,7 @@ export class GPUBoard {
     for (const c of this.cells) if (c) c.root.alpha = 1;
   }
 
-  /** Whose turn it is: that player's cells glow brighter and breathe (see _tick). */
+  /** Whose turn it is: the whole board glows in that player's colour and breathes (see _tick). */
   setPulseOwner(owner) {
     if (this.pulseOwner === owner) return;
     this.pulseOwner = owner;
@@ -690,9 +692,9 @@ export class GPUBoard {
       if (!c) continue;
       if (c.popT > 0) { c.popT = Math.max(0, c.popT - dt * 0.12 * (window.__blastTime || 1)); c.root.scale.set(1 + 0.14 * Math.sin(Math.PI * (1 - c.popT))); }
       else if (c.pressT > 0) { c.root.scale.set(0.9); }
-      else if (breathe && c.state.owner === this.pulseOwner && c.glow.visible) {
-        c.root.scale.set(1 + 0.022 * beat);
-        c.glow.alpha = GLOW_TURN + 0.25 * beat;
+      else if (breathe && !c.state.blocked && !c.state.hidden) {
+        c.root.scale.set(1 + 0.03 * beat);
+        c.glow.alpha = TURN_LIGHT + (1 - TURN_LIGHT) * beat;
       }
       else if (c.root.scale.x !== 1) c.root.scale.set(1);
       if (c.landT > 0) {                                         // orbs squash as they land
