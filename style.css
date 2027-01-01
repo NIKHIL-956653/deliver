@@ -302,6 +302,9 @@ body.theme-matrix #board {
     100% { box-shadow: 0 0 20px #ff0000 inset; }
 }
 
+/* LAST PLAYED CELL: soft gold */
+.cell.last-move { border-color: #ffd700 !important; box-shadow: 0 0 8px rgba(255,215,0,.5), inset 0 0 12px rgba(255,215,0,.45) !important; z-index: 3; }
+
 /* HINT ANIMATION */
 .cell.hint-active {
     border: 4px solid #ffd700 !important;
@@ -1678,6 +1681,9 @@ body.board-wire #board .cell, body.board-wire .cell {
 body.board-wire #board .cell.owned, body.board-wire .cell.owned { background: color-mix(in srgb, var(--glow) 16%, transparent) !important; }
 body.board-wire #board .cell.pulse, body.board-wire .cell.pulse { background: color-mix(in srgb, var(--glow) 24%, transparent) !important; animation: none !important; }
 body.board-wire #board .cell.critical, body.board-wire .cell.critical { background: color-mix(in srgb, var(--glow) 30%, transparent) !important; border-color: #ff3b3b !important; z-index: 2; animation: none !important; }
+body.board-wire #board .cell.owned { box-shadow: inset 0 0 12px color-mix(in srgb, var(--glow) 55%, transparent) !important; }
+body.board-wire #board .cell.pulse { box-shadow: inset 0 0 18px var(--glow) !important; }
+body.board-wire #board .cell.last-move { border-color: #ffd700 !important; box-shadow: inset 0 0 12px rgba(255,215,0,.55) !important; z-index: 3; }
 body.board-wire #board .cell.blocked, body.board-wire .cell.blocked {
   background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in srgb, var(--primary) 25%, transparent) 4px 5px) !important;
   border-color: color-mix(in srgb, var(--primary) 35%, transparent) !important; opacity: 1;
@@ -1732,6 +1738,7 @@ body.gfx-low .cell.owned { box-shadow: 0 0 8px var(--glow) inset; }
 /* ── GPU RENDERER ─────────────────────────────────────────────────────────── */
 #gpuBoard { display: block; border-radius: 18px; }
 #board, #gpuBoard { margin-top: var(--board-top, 0px); }          /* set by setCellSize() */
+body.gpu-on.board-wire #gpuBoard { box-shadow: 0 0 22px color-mix(in srgb, var(--glow) 60%, transparent); transition: box-shadow .3s; }   /* whose turn it is */
 body.gpu-on:not(.board-wire) #gpuBoard { background: var(--board-bg); box-shadow: 0 0 22px var(--glow); padding: 0; }
 body.gpu-on .board-container::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;

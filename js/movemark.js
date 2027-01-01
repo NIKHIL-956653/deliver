@@ -1,7 +1,7 @@
 // js/movemark.js — reduce-motion setting + the "tap here" target of the first-run demo.
 //
-// The AI's last move and its threats used to be outlined here too; removed Dec 2026
-// (cells stay plain, whoever played them).
+// The AI's move reticle and threat outlines were removed in Dec 2026. The soft gold light
+// on the last played cell is drawn by the board itself (renderer.js, .cell.last-move).
 
 const KEY = "neon_reduce_motion";
 

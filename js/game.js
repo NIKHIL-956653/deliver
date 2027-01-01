@@ -2167,6 +2167,7 @@ async function makeMove(x, y) {
   cancelHint();
   clearHintSpotlight();
   playSound("click");
+  const before = lastMove;                       // undo puts the gold light back here
   lastMove = { x, y };
 
   history.push(JSON.stringify({
@@ -2175,7 +2176,7 @@ async function makeMove(x, y) {
       scores: [...scores],
       movesMade, playerMoves,
       firstMove: [...firstMove],
-      lastMove
+      lastMove: before
   }));
 
   // Record move for replay (skip during replay playback)
@@ -2187,6 +2188,7 @@ async function makeMove(x, y) {
   if (current === 0 && playerTypes[0]?.type !== "ai") playerMoves++;
 
   paintCell(x, y);
+  highlightLastMove();
   firstMove[current] = true;
   const byAI = playerTypes[current]?.type === "ai" && !isReplaying;
   const mover = current;
@@ -3098,12 +3100,11 @@ function refreshTurnVisuals() {
   if (gpu) {
     gpu.setPulseOwner(current);
   } else {
-    if (!IS_TOUCH) {
-      for (let y = 0; y < rows; y++)
-        for (let x = 0; x < cols; x++)
-          boardEl.children[y * cols + x]?.classList.toggle("pulse", board[y][x].owner === current);
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++)
+        boardEl.children[y * cols + x]?.classList.toggle("pulse", board[y][x].owner === current);
   }
-  }
+  highlightLastMove();
   const sweepEl = (gpu || document.body.classList.contains("board-wire")) ? boardEl.parentElement : boardEl;
   sweepEl.style.setProperty("--sweep", color);
   sweepEl.classList.remove("turn-sweep");
@@ -3258,7 +3259,16 @@ function paintAll(withPulse = false) {
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++)
       paintCell(x, y, withPulse);
+  gpu?.setPulseOwner(current);
+  highlightLastMove();
   syncBossMarks();
+}
+
+// Soft gold light on the cell that was played last, by anyone.
+function highlightLastMove() {
+  if (gpu) { gpu.lastMove(lastMove ? lastMove.x : -1, lastMove ? lastMove.y : 0); return; }
+  for (const el of boardEl.querySelectorAll(".last-move")) el.classList.remove("last-move");
+  if (lastMove) boardEl.children[lastMove.y * cols + lastMove.x]?.classList.add("last-move");
 }
 
 // 💡 The hint search is as heavy as the AI's own (about a second on a laptop for

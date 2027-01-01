@@ -5,7 +5,7 @@
 // 100-wave chain costs the GPU barely more than an idle board.
 //
 // game.js talks to it through a small API (build / updateCell / pop / press /
-// hint / cellCenter / setTheme / resize). If WebGL is unavailable
+// hint / lastMove / cellCenter / setTheme / resize). If WebGL is unavailable
 // (or the player picks "Classic" in Settings), game.js keeps the DOM renderer —
 // this file is an upgrade, never a requirement.
 
@@ -59,16 +59,22 @@ function makeTextures(app, size) {
   c2.beginPath(); c2.ellipse(os * 0.38, os * 0.3, os * 0.14, os * 0.09, -0.5, 0, Math.PI * 2); c2.fill();
   t.orb = PIXI.Texture.from(oc);
 
-  // soft round glow (additive)
-  const gs = os * 2;
-  const gc = document.createElement("canvas"); gc.width = gc.height = gs;
-  const g2 = gc.getContext("2d");
-  const gg = g2.createRadialGradient(gs / 2, gs / 2, 0, gs / 2, gs / 2, gs / 2);
-  gg.addColorStop(0, "rgba(255,255,255,0.55)");
-  gg.addColorStop(0.5, "rgba(255,255,255,0.18)");
-  gg.addColorStop(1, "rgba(255,255,255,0)");
-  g2.fillStyle = gg; g2.fillRect(0, 0, gs, gs);
-  t.glow = PIXI.Texture.from(gc);
+  // owned-cell light: a soft fill that gets brighter towards the edges (tinted with the
+  // owner's colour). Normal blending, so a full board still draws in one batch.
+  const ls = Math.max(32, Math.round(size * 1.5)), e = ls * 0.42;
+  const lc = document.createElement("canvas"); lc.width = lc.height = ls;
+  const l2 = lc.getContext("2d");
+  const lr = r * ls / size;
+  l2.beginPath(); l2.moveTo(lr, 0);
+  l2.arcTo(ls, 0, ls, ls, lr); l2.arcTo(ls, ls, 0, ls, lr); l2.arcTo(0, ls, 0, 0, lr); l2.arcTo(0, 0, ls, 0, lr);
+  l2.closePath(); l2.clip();
+  l2.fillStyle = "rgba(255,255,255,0.3)"; l2.fillRect(0, 0, ls, ls);
+  for (const [x0, y0, x1, y1] of [[0, 0, e, 0], [ls, 0, ls - e, 0], [0, 0, 0, e], [0, ls, 0, ls - e]]) {
+    const lg = l2.createLinearGradient(x0, y0, x1, y1);
+    lg.addColorStop(0, "rgba(255,255,255,0.7)"); lg.addColorStop(0.45, "rgba(255,255,255,0.2)"); lg.addColorStop(1, "rgba(255,255,255,0)");
+    l2.fillStyle = lg; l2.fillRect(0, 0, ls, ls);
+  }
+  t.light = PIXI.Texture.from(lc);
 
   // bomb: white body with fuse notch (tinted), plus a spark dot
   const bs = os;
@@ -107,6 +113,8 @@ function makeTextures(app, size) {
   return t;
 }
 
+const GLOW_IDLE = 0.32, GLOW_TURN = 0.7;   // light in an owned cell: waiting / that player's turn
+
 export class GPUBoard {
   static available() { return typeof PIXI !== "undefined" && webglAvailable(); }
 
@@ -116,7 +124,7 @@ export class GPUBoard {
     this.rows = 0; this.cols = 0; this.size = 48; this.gap = 4;
     this.cells = [];                  // per-cell {root,bg,border,glow,content,state}
     this.theme = { cellBg: 0x151515, cellBgA: 1, border: 0x333333, borderA: 0.6, primary: 0x47f2ff, wire: false };
-    this.hintCell = null; this.pulseOwner = -1; this.players = [];
+    this.hintCell = null; this.pulseOwner = -1; this.last = null; this.players = [];
     this.t = 0;
     this.skinId = "default"; this.skin = null;   // active orb skin + its textures
     this.fliers = null; this.flightLayer = null; this._waves = new Map();   // travelling orbs (see launch)
@@ -175,15 +183,19 @@ export class GPUBoard {
         root.position.set(x * step + this.size / 2, y * step + this.size / 2);
         const mk = tex => { const s = new PIXI.Sprite(tex); s.anchor.set(0.5); return s; };
         const bg = mk(this.tex.cell);
-        const glow = mk(this.tex.glow); glow.blendMode = PIXI.BLEND_MODES.ADD; glow.visible = false; glow.scale.set((this.size * 1.6) / glow.texture.width);
+        const glow = mk(this.tex.light); glow.visible = false; glow.width = glow.height = this.size;
         const border = mk(this.tex.border);
         const hatch = mk(this.tex.hatch); hatch.visible = false;
         hatch.width = hatch.height = this.size * 0.82;
         const ring = mk(this.tex.borderThick); ring.tint = 0xffd700; ring.visible = false;
+        const gold = new PIXI.Container(); gold.visible = false;      // last played cell
+        const gl = mk(this.tex.light); gl.tint = 0xffd700; gl.alpha = 0.25; gl.width = gl.height = this.size;
+        const gr = mk(this.tex.border); gr.tint = 0xffd700;
+        gold.addChild(gl, gr);
         const content = new PIXI.Container();
-        root.addChild(glow, bg, hatch, border, content, ring);
+        root.addChild(bg, glow, hatch, border, gold, content, ring);
         this.board.addChild(root);
-        this.cells[y * cols + x] = { root, bg, border, hatch, glow, content, ring, x, y,
+        this.cells[y * cols + x] = { root, bg, border, hatch, glow, gold, content, ring, x, y,
           state: { owner: -1, count: 0, blocked: false, critical: false }, pressT: 0, popT: 0, landT: 0 };
       }
     }
@@ -266,6 +278,7 @@ export class GPUBoard {
 
   _paintBase(c) {
     const s = c.state, th = this.theme;
+    c.gold.visible = !!this.last && this.last.x === c.x && this.last.y === c.y && !s.hidden && !s.blocked;
     if (s.hidden) {                       // custom-board hole: no tile, no border
       c.bg.visible = false; c.border.visible = false; c.glow.visible = false;
       c.ring.visible = false; c.hatch.visible = false;
@@ -285,8 +298,8 @@ export class GPUBoard {
     if (s.critical) { c.border.tint = 0xff3b3b; c.border.alpha = 1; }
     else if (s.owner !== -1) { c.border.tint = this._ownerColor(s.owner); c.border.alpha = 0.9; }
     else { c.border.tint = th.border; c.border.alpha = th.borderA; }
-    c.glow.visible = s.owner !== -1 && !th.wire;
-    if (c.glow.visible) { c.glow.tint = this._ownerColor(s.owner); c.glow.alpha = 0.35; }
+    c.glow.visible = s.owner !== -1;
+    if (c.glow.visible) { c.glow.tint = this._ownerColor(s.owner); c.glow.alpha = s.owner === this.pulseOwner ? GLOW_TURN : GLOW_IDLE; }
   }
 
   // ── cell content ───────────────────────────────────────────────────────────
@@ -640,7 +653,22 @@ export class GPUBoard {
     for (const c of this.cells) if (c) c.root.alpha = 1;
   }
 
-  setPulseOwner(owner) { this.pulseOwner = (window.__gfxTier === "high" && !document.body.classList.contains("reduce-motion")) ? owner : -1; }
+  /** Whose turn it is: that player's cells glow brighter and breathe (see _tick). */
+  setPulseOwner(owner) {
+    if (this.pulseOwner === owner) return;
+    this.pulseOwner = owner;
+    for (const c of this.cells) if (c) this._paintBase(c);
+  }
+
+  /** Soft gold light on the cell played last; x = -1 clears it. */
+  lastMove(x, y) {
+    const old = this.last;
+    this.last = x >= 0 ? { x, y } : null;
+    for (const p of [old, this.last]) {
+      const c = p && this.cells[p.y * this.cols + p.x];
+      if (c) this._paintBase(c);
+    }
+  }
 
   cellCenter(x, y) {
     const rect = this.app.view.getBoundingClientRect();
@@ -657,10 +685,15 @@ export class GPUBoard {
     if (!(this._rmN = ((this._rmN || 0) + 1) % 30)) this._rm = document.body.classList.contains("reduce-motion");
     const float = !this._rm;                    // cheap (two sprite positions), so every graphics tier gets it
     const counter = this.skin && this.skin.mode === "counter";
+    const breathe = float && this.pulseOwner >= 0, beat = 0.5 + 0.5 * Math.sin(this.t * 0.087);   // 1.2 s
     for (const c of this.cells) {
       if (!c) continue;
       if (c.popT > 0) { c.popT = Math.max(0, c.popT - dt * 0.12 * (window.__blastTime || 1)); c.root.scale.set(1 + 0.14 * Math.sin(Math.PI * (1 - c.popT))); }
       else if (c.pressT > 0) { c.root.scale.set(0.9); }
+      else if (breathe && c.state.owner === this.pulseOwner && c.glow.visible) {
+        c.root.scale.set(1 + 0.022 * beat);
+        c.glow.alpha = GLOW_TURN + 0.25 * beat;
+      }
       else if (c.root.scale.x !== 1) c.root.scale.set(1);
       if (c.landT > 0) {                                         // orbs squash as they land
         c.landT = Math.max(0, c.landT - dt * 0.11 * (window.__blastTime || 1));
@@ -682,9 +715,6 @@ export class GPUBoard {
       if (!low && c.state.count >= 3 && c.spark) {
         c.spark.alpha = 0.55 + 0.45 * Math.sin(this.t * 0.55 + c.x);
         if (window.__gfxTier === "high") c.content.rotation = 0.02 * Math.sin(this.t * 0.5 + c.y);
-      }
-      if (this.pulseOwner >= 0 && c.state.owner === this.pulseOwner && c.glow.visible) {
-        c.glow.alpha = 0.3 + 0.15 * Math.sin(this.t * 0.1 + (c.x + c.y));
       }
     }
     if (this.hintCell && this.hintCell.root.destroyed) this.hintCell = null;
