@@ -1,6 +1,7 @@
 // js/unlocksheet.js — the bottom sheet shown when a locked theme, skin or level is tapped.
 // openUnlock({ icon, title, sub, note, preview, price, coins, onTry, tryLabel, onBuy })
-//   onTry  (optional) free one-game sample     onBuy  pay with coins
+//   onTry  (optional) one-game trial, free or for an ad     onBuy  pay with coins
+//   onMore (optional) "Get more coins", shown only when the player is short
 let sheet = null, back = null;
 
 function build() {
@@ -12,7 +13,8 @@ function build() {
     <div class="ul-preview"></div><div class="ul-note"></div>
     <button id="unlockTry" class="ul-btn ul-try" type="button"></button>
     <button id="unlockBuy" class="ul-btn ul-buy" type="button"></button>
-    <div class="ul-coins"></div>`;
+    <div class="ul-coins"></div>
+    <button id="unlockMore" class="link-btn" type="button">🪙 Get more coins</button>`;
   document.body.append(back, sheet);
   back.onclick = closeUnlock;
   sheet.querySelector("#unlockClose").onclick = closeUnlock;
@@ -29,11 +31,15 @@ export function openUnlock(o) {
   const t = q("#unlockTry"), b = q("#unlockBuy"), short = o.price - o.coins;
   t.style.display = o.onTry ? "" : "none";
   t.textContent = o.tryLabel || "▶ Try free for 1 game";
+  t.disabled = !!o.tryDisabled;
   t.onclick = () => { closeUnlock(); o.onTry(); };
   b.textContent = `🔓 Unlock for ${o.price} 🪙`;
   b.disabled = short > 0;
   b.onclick = () => { b.onclick = null; closeUnlock(); o.onBuy(); };     // one tap = one purchase
   q(".ul-coins").textContent = short > 0 ? `You have ${o.coins} 🪙. ${short} more needed.` : `You have ${o.coins} 🪙.`;
+  const more = q("#unlockMore");
+  more.style.display = short > 0 && o.onMore ? "" : "none";
+  more.onclick = () => { closeUnlock(); o.onMore(); };
   requestAnimationFrame(() => { back.classList.add("active"); sheet.classList.add("active"); });
 }
 export function closeUnlock() { back?.classList.remove("active"); sheet?.classList.remove("active"); }

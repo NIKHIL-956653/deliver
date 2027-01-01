@@ -1,7 +1,8 @@
-// js/celebrate.js — win celebrations. One of five is picked at random after each
+// js/celebrate.js — win celebrations. Every win starts with a Solar Burst (1.6 s: white-gold core, plasma
+// arches, golden shockwaves, embers), then one of five follows. One of five is picked at random after each
 // win (never the same one twice in a row): Star Shower, Confetti Rain, Fireworks,
 // Shockwave, Neon Ribbons. Drawn in the winner's colour on one full-screen canvas
-// above the result card (it never takes taps). About 4.5 seconds, then it clears.
+// above the result card (it never takes taps). About 6 seconds, then it clears.
 //
 // Reduce motion: nothing is drawn. Low graphics: about half the particles.
 
@@ -35,7 +36,7 @@ function canvas() {
 export function stopCelebration() {
   runId++;
   cancelAnimationFrame(raf);
-  timers.forEach(clearTimeout); timers = []; parts = [];
+  timers.forEach(clearTimeout); timers = []; parts = []; sun = null;
   if (cv) { ctx.clearRect(0, 0, W, H); cv.style.display = "none"; }
 }
 
@@ -70,6 +71,60 @@ function burst(x, y, n, sp, c, o = {}) {
     const a = R(0, 6.283), v = R(sp * 0.3, sp);
     parts.push(P(Object.assign({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 160, drag: 0.97, life: R(0.8, 1.5), size: R(1.5, 3), c: c || pick(PAL()), glow: 10 }, o)));
   }
+}
+
+// ── Solar Burst ──────────────────────────────────────────────────────────────
+// p = 0..1.25 over 1.6 s. No shadows (slow on phones): glow comes from additive drawing.
+const SOLAR_MS = 1600, SOLAR_LEAD = 1.0;        // the follow-up celebration starts after 1.0 s
+let sun = null;
+function solarStart(q) {
+  const base = Math.min(W, H);
+  sun = {
+    rings: Array.from({ length: 6 }, (_, i) => ({ t: 0.15 + i * 0.045, r: base * R(0.55, 0.95), w: R(2, 6) })),
+    loops: Array.from({ length: 14 }, () => ({ a: R(0, 6.283), r: base * R(0.12, 0.3), sw: R(0.5, 1.5) * pick([-1, 1]), w: R(3, 9), d: R(0, 0.08) })),
+    embers: Array.from({ length: Math.round(420 * q) }, (_, k) => ({ k, a: R(0, 6.283), sp: base * R(0.06, 0.62), r0: base * R(0, 0.05), sz: R(0.8, 2.8), cur: R(-0.6, 0.6), hue: Math.round(R(26, 52)), life: R(0.6, 1) })),
+  };
+}
+function glow(cx, cy, r, stops) {
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  for (const [o, c] of stops) g.addColorStop(o, c);
+  ctx.fillStyle = g; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+}
+function solarStep(ms) {
+  const p = ms / SOLAR_MS;
+  if (!sun || p > 1.25) { sun = null; return; }
+  const cx = W / 2, cy = H / 2, base = Math.min(W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  const neb = Math.min(1, Math.max(0, (p - 0.05) / 0.3)) * Math.max(0, 1 - Math.max(0, p - 0.5) / 0.75);
+  if (neb > 0) glow(cx, cy, base * 0.75, [[0, `rgba(255,198,96,${0.42 * neb})`], [0.45, `rgba(214,92,32,${0.22 * neb})`], [1, "rgba(214,60,10,0)"]]);
+  const core = base * (0.035 + 0.07 * Math.min(1, p / 0.15)) * (p < 0.45 ? 1 : Math.max(0, 1 - (p - 0.45) / 0.5));
+  if (core > 0.5) {
+    const k = p < 0.5 ? 1 : Math.max(0, 1 - (p - 0.5) / 0.6);
+    glow(cx, cy, core * 3, [[0, `rgba(255,255,250,${k})`], [0.3, `rgba(255,214,120,${0.75 * k})`], [1, "rgba(255,120,30,0)"]]);
+  }
+  for (const l of sun.loops) {
+    const u = (p - l.d) / 0.5; if (u <= 0 || u > 1.2) continue;
+    const e = Math.min(1, u), r = l.r * (0.2 + 1.1 * e), a = l.a + l.sw * e * 0.9;
+    ctx.strokeStyle = `rgba(255,${Math.round(190 - 60 * e)},${Math.round(110 - 70 * e)},${0.55 * Math.max(0, 1 - Math.max(0, (u - 0.5) / 0.7))})`;
+    ctx.lineWidth = l.w * (1 - 0.5 * e);
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r * 0.55, cy + Math.sin(a) * r * 0.55, r * 0.5, a - 1.9, a + 1.9); ctx.stroke();
+  }
+  for (const g of sun.rings) {
+    const u = (p - g.t) / 0.55; if (u <= 0 || u > 1) continue;
+    ctx.strokeStyle = `rgba(255,${Math.round(226 - 40 * u)},${Math.round(170 - 90 * u)},${Math.pow(1 - u, 1.6) * 0.85})`;
+    ctx.lineWidth = g.w * (1 - 0.7 * u);
+    ctx.beginPath(); ctx.arc(cx, cy, g.r * (1 - Math.pow(1 - u, 2.2)), 0, 6.283); ctx.stroke();
+  }
+  for (const e of sun.embers) {
+    const u = (p - 0.1) / e.life; if (u <= 0) continue;
+    const alpha = (u < 0.12 ? u / 0.12 : Math.max(0, 1 - (u - 0.12) / 0.95)) * (0.6 + 0.4 * Math.sin(ms / 90 + e.k));
+    if (alpha <= 0) continue;
+    const s = 1 - Math.pow(1 - Math.min(1, u), 2.6), a = e.a + e.cur * s * 0.5, r = e.r0 + e.sp * s, z = e.sz * (1 - 0.45 * Math.min(1, u));
+    ctx.globalAlpha = alpha; ctx.fillStyle = `hsl(${e.hue},100%,${Math.round(72 - 22 * Math.min(1, u))}%)`;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r + (u > 0.5 ? (u - 0.5) * base * 0.06 : 0), z, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // q = particle budget (1 normal, 0.5 on low graphics)
@@ -137,7 +192,8 @@ export function celebrate(winnerColor, name) {
   color = winnerColor || "#00ffcc";
   canvas().style.display = "block";
   const d = DESIGNS[choice], q = window.__gfxTier === "low" ? 0.5 : 1, id = runId;
-  d.start(q);
+  solarStart(q);
+  later(() => d.start(q), SOLAR_LEAD * 1000);
   const t0 = performance.now();
   let prev = t0;
   const loop = now => {
@@ -145,11 +201,12 @@ export function celebrate(winnerColor, name) {
     const dt = Math.min(0.033, (now - prev) / 1000); prev = now;
     const t = (now - t0) / 1000;
     ctx.clearRect(0, 0, W, H);
-    if (d.step) d.step(t);
+    solarStep(now - t0);
+    if (d.step && t > SOLAR_LEAD) d.step(t - SOLAR_LEAD);
     for (const p of parts) drawP(p, dt);
     parts = parts.filter(p => !p.dead);
     ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-    if (t < 5.4) raf = requestAnimationFrame(loop); else stopCelebration();
+    if (t < 5.4 + SOLAR_LEAD) raf = requestAnimationFrame(loop); else stopCelebration();
   };
   raf = requestAnimationFrame(loop);
   return choice;

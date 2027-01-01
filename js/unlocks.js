@@ -3,6 +3,7 @@
 // Everything except the three free basics (Neon theme, Classic orb, Classic blast) is locked.
 // A locked look can be:
 //   • tried FREE for one game, once per item (a "sample"), then it locks again;
+//   • after that, used for one more game per rewarded ad (Play app, daily cap in ads.js);
 //   • bought with coins, which keeps it for good.
 // Saga levels can be bought with coins too (the star rules live in saga.js).
 //
@@ -42,11 +43,12 @@ export function sampling(kind, id) { return samples().active[kind]?.id === id; }
 export function sampleAvailable(kind, id) { return !owns(kind, id) && !samples().used.includes(key(kind, id)); }
 export function canUse(kind, id) { return owns(kind, id) || sampling(kind, id); }
 
-/** Start the free game with this item. prev = what to go back to afterwards. */
-export function startSample(kind, id, prev) {
-  if (!sampleAvailable(kind, id)) return false;
+/** Start a one-game trial of this item. prev = what to go back to afterwards.
+ *  viaAd = the player watched an ad for it, so the free try does not have to be left. */
+export function startSample(kind, id, prev, viaAd = false) {
+  if (owns(kind, id) || (!viaAd && !sampleAvailable(kind, id))) return false;
   const s = samples();
-  s.used.push(key(kind, id));
+  if (!s.used.includes(key(kind, id))) s.used.push(key(kind, id));
   s.active[kind] = { id, prev: s.active[kind]?.prev || (owns(kind, prev) ? prev : "default") };
   putSamples(s);
   return true;

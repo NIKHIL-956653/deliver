@@ -36,6 +36,8 @@
   App.addListener("backButton", function () {
     var ul = $("unlockSheet");
     if (ul && ul.classList.contains("active")) { $("unlockClose").click(); return; }
+    var setup = $("setupSheet");
+    if (setup && setup.classList.contains("active")) { $("setupClose").click(); return; }
     var sheet = $("systemSidebar");
     if (sheet && sheet.classList.contains("active")) { $("closeSidebar").click(); return; }
     for (var i = 0; i < closers.length; i++) {
@@ -52,6 +54,8 @@
     // Any other open pop-up that is not listed above: hide it instead of exiting.
     var open = Array.prototype.filter.call(document.querySelectorAll(".modal-overlay"), shown);
     if (open.length) { open[open.length - 1].style.display = "none"; return; }
+    var home = $("bnHome");                      // Shop or Looks: back to the Play page first
+    if (home && !home.classList.contains("active")) { home.click(); return; }
     App.exitApp();
   });
 })();

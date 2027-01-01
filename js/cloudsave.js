@@ -6,13 +6,16 @@
 // How it works: the progress keys of localStorage are saved as one JSON "saved game" called "progress".
 // On start (when signed in) the cloud copy is read. If another install wrote it (new phone, reinstall),
 // it is MERGED with this phone's progress: best of both (levels, stars, XP, coins, trophies, skins).
+import { bookCoins, deviceId } from "./storage.js";
+
 const SNAP = "progress";
 const MAIN = "neon_chain_reaction_v1";
-const DEV_KEY = "neon_cloud_dev";
+const LEDGER = "neon_coin_ledger";   // who received / spent how many coins (storage.js)
+const CHEST = "neon_chest";
 // merged field by field
-const MAX_NUM = ["sagaProgress", "gameCount", "neon_saga_legacy"];
-const MAX_MAP = ["neon_stars", "neon_puzzle_stars", "neon_ach_counters"];
-const UNION = ["neon_owned_skins"];
+const MAX_NUM = ["sagaProgress", "gameCount", "neon_saga_legacy", CHEST];
+const MAX_MAP = ["neon_stars", "neon_puzzle_stars", "neon_ach_counters", LEDGER];
+const UNION = ["neon_owned_skins", "neon_iap_tokens"];
 // taken whole from the side with more XP (this phone wins a tie)
 const WHOLE = ["neon_daily", "neon_records", "neon_goals", "neon_ghosts", "neon_seasons", "neon_custom_boards",
   "neon_skin", "neon_blast_skin", "neon_coin_claim", "neon_tutorial_done"];
@@ -28,13 +31,17 @@ let dirty = false, timer = null, busy = false, onChange = () => {};
 const parse = (s, d) => { try { const v = JSON.parse(s); return v ?? d; } catch { return d; } };
 const xpOf = raw => (parse(raw, {})?.settings?.xp) || 0;
 
-function deviceId() {
-  let d = localStorage.getItem(DEV_KEY);
-  if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem(DEV_KEY, d); }
-  return d;
+/** Balance from two coin books, or null when one side has none (saves from before version 1.2). */
+function ledgerCoins(a, b) {
+  const l = parse(a, null), c = parse(b, null);
+  if (!l || !c) return null;
+  let n = 0;
+  for (const e of Object.values(maxMap(l, c))) n += (e.i || 0) - (e.o || 0);
+  return Math.max(0, n);
 }
 
 function collect() {
+  bookCoins();
   const keys = {};
   for (const k of KEYS) { const v = localStorage.getItem(k); if (v !== null) keys[k] = v; }
   let out = JSON.stringify({ v: 1, dev: deviceId(), t: Date.now(), keys });
@@ -64,6 +71,8 @@ export function mergeProgress(local, cloud) {
   const out = { ...local };
   // Saved by version 1.0 (levels opened one by one): keep every level that player had reached.
   if (!("neon_saga_legacy" in cloud) && cloud.sagaProgress) cloud = { ...cloud, neon_saga_legacy: cloud.sagaProgress };
+  // Reward chests already opened (an XP mark). A save without the mark counts as "opened up to its XP".
+  if (MAIN in cloud && !(CHEST in cloud)) cloud = { ...cloud, [CHEST]: String(xpOf(cloud[MAIN])) };
   const cloudWins = xpOf(cloud[MAIN]) > xpOf(local[MAIN]);
   for (const k of MAX_NUM) if (k in cloud) out[k] = String(maxNum(local[k], cloud[k]));
   for (const k of MAX_MAP) if (k in cloud) out[k] = JSON.stringify(maxMap(parse(local[k], {}), parse(cloud[k], {})));
@@ -76,7 +85,7 @@ export function mergeProgress(local, cloud) {
       const m = { ...c, ...l };
       m.settings = { ...(c.settings || {}), ...(l.settings || {}) };          // this phone's settings (theme etc.) stay
       m.settings.xp = maxNum(l.settings?.xp, c.settings?.xp);
-      m.settings.coins = maxNum(l.settings?.coins, c.settings?.coins);
+      m.settings.coins = ledgerCoins(local[LEDGER], cloud[LEDGER]) ?? maxNum(l.settings?.coins, c.settings?.coins);
       m.stats = maxMap(l.stats || {}, c.stats || {});
       m.achievements = union(l.achievements, c.achievements);
       out[MAIN] = JSON.stringify(m);
@@ -124,6 +133,7 @@ async function sync() {
   try { const r = await p.load({ name: SNAP }); cloud = r?.data ? parse(r.data, null) : null; }
   catch (e) { console.warn("[cloud] load failed", e); return; }
   if (cloud?.keys && cloud.dev !== deviceId()) {
+    bookCoins();
     const local = {};
     for (const k of KEYS) { const v = localStorage.getItem(k); if (v !== null) local[k] = v; }
     const merged = mergeProgress(local, cloud.keys);

@@ -32,6 +32,8 @@ jobs:
       # (not secret: they ship inside the app).
       ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || vars.ADMOB_APP_ID || 'ca-app-pub-8911377491607979~3930720617' }}
       ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID || vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-8911377491607979/3420805917' }}
+      # Optional: a separate rewarded unit for "watch an ad: use a theme for one game". Not set = the rewarded unit below is used.
+      ADMOB_REWARDED_LOOK_ID: ${{ secrets.ADMOB_REWARDED_LOOK_ID || vars.ADMOB_REWARDED_LOOK_ID }}
       ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID || vars.ADMOB_REWARDED_ID || 'ca-app-pub-8911377491607979/1325125619' }}
     steps:
       - uses: actions/checkout@v5
@@ -61,6 +63,10 @@ jobs:
               sed -i "s#rewardedUnit: \"\"#rewardedUnit: \"$ADMOB_REWARDED_ID\"#" android/app/src/play/assets/public/js/build-flags.js
             else
               echo "AdMob: rewarded ads still use the TEST unit (ADMOB_REWARDED_ID not set)"
+            fi
+            if [ -n "$ADMOB_REWARDED_LOOK_ID" ]; then
+              case "$ADMOB_REWARDED_LOOK_ID" in *[!A-Za-z0-9~/-]*) echo "AdMob theme-trial ID contains unexpected characters"; exit 1;; esac
+              sed -i "s#lookUnit: \"\"#lookUnit: \"$ADMOB_REWARDED_LOOK_ID\"#" android/app/src/play/assets/public/js/build-flags.js
             fi
             echo "AdMob: real IDs set"
           else
@@ -110,6 +116,7 @@ jobs:
           unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'target: "tester", hideTestLevels: true, tester: true'
           unzip -p out/chain-reaction-play-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'
           if unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'ads: true'; then echo 'tester app must not have ads'; exit 1; fi
+          if unzip -p out/chain-reaction-TESTER-*.apk assets/public/js/build-flags.js | grep -q 'billing: true'; then echo 'tester app must not sell anything'; exit 1; fi
           echo "play = real ads; TESTER = no ads, testing switches in Settings"
 
       - name: Check the Play app meets Google Play's technical rules
@@ -128,6 +135,7 @@ jobs:
             unzip -l "$APK" | grep -qE "lib/arm64-v8a/" || { echo "32-bit native code without 64-bit"; exit 1; }
           fi
           if unzip -p "$APK" assets/public/js/build-flags.js | grep -q "ca-app-pub-3940256099942544"; then echo "Play app still has a Google TEST ad unit"; exit 1; fi
+          grep -q "com.android.vending.BILLING" badging.txt || { echo "Play app is missing the purchase (billing) permission"; exit 1; }
           unzip -p "$APK" assets/public/js/build-flags.js | grep -E "adUnit|rewardedUnit"
 
       - name: Check the Play files are signed with the upload key

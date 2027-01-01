@@ -16,6 +16,8 @@
 // Rewarded ads (further down): only when the player taps a "watch ad" button.
 // Uses @capacitor-community/admob.
 
+import { noAds } from "./billing.js";
+
 const TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712";   // Google's demo unit
 const BUILD = window.NEON_BUILD || {};
 const MIN_GAMES = 3, EVERY_BREAKS = 3, MIN_GAP_MS = 3 * 60 * 1000;
@@ -38,7 +40,7 @@ function finish() { const cb = pending; pending = null; if (cb) cb(); }
 function note(where, e) { console.warn("[ads]", where, e?.code ?? "", e?.message || String(e)); }
 
 async function load() {
-  if (!started || ready || loading) return;
+  if (!started || ready || loading || noAds()) return;   // "No ads" bought: never load one
   loading = true;
   try { await plugin.prepareInterstitial({ adId, immersiveMode: true }); ready = true; }
   catch (e) { ready = false; note("interstitial", e); clearTimeout(loadT); loadT = setTimeout(load, 60000); }   // no fill / offline: try again in a minute
@@ -95,32 +97,32 @@ export async function initAds(cb) {
   await start();
 }
 
-// ── Rewarded ads (the player chooses to watch one for hints or coins) ────────
+// ── Rewarded ads (the player chooses to watch one: hints, coins, or a look for one game) ────────
 // NEON_BUILD.rewardedUnit comes from ADMOB_REWARDED_ID; empty = Google's test unit.
 const TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917";       // Google's demo unit
 const rewardedId = BUILD.rewardedUnit || TEST_REWARDED;
-export const REWARD_CAPS = { hints: 10, coins: 5 };                   // rewarded ads per day, per kind
-let rwReady = false, rwLoading = false;
-
-let rwWait = null, rwT = 0;
-function loadRewarded() {
-  if (!started || rwReady) return Promise.resolve();
-  if (rwLoading) return rwWait;
-  rwLoading = true;
-  rwWait = plugin.prepareRewardVideoAd({ adId: rewardedId, immersiveMode: true })
-    .then(() => { rwReady = true; })
-    .catch(e => { rwReady = false; note("rewarded", e); clearTimeout(rwT); rwT = setTimeout(loadRewarded, 60000); })
-    .finally(() => { rwLoading = false; });
-  return rwWait;
+// NEON_BUILD.lookUnit (ADMOB_REWARDED_LOOK_ID) = an optional unit of its own for theme / skin trials, so AdMob
+// reports show them separately. Empty = the same unit.
+export const REWARD_CAPS = { hints: 10, coins: 5, looks: 5 };         // rewarded ads per day, per kind
+const unitOf = kind => (kind === "looks" && BUILD.lookUnit) || rewardedId;
+const rw = {};                                                        // ad unit -> { ready, wait, retry }
+function loadUnit(id) {
+  const s = rw[id] ||= { ready: false, wait: null, retry: 0 };
+  if (!started || s.ready) return Promise.resolve();
+  return s.wait ||= plugin.prepareRewardVideoAd({ adId: id, immersiveMode: true })
+    .then(() => { s.ready = true; })
+    .catch(e => { note("rewarded", e); clearTimeout(s.retry); s.retry = setTimeout(() => loadUnit(id), 60000); })
+    .finally(() => { s.wait = null; });
 }
+function loadRewarded() { return Promise.all([...new Set([unitOf("coins"), unitOf("looks")])].map(loadUnit)); }
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 function rwState() {
   let s; try { s = JSON.parse(localStorage.getItem("neon_rewarded")) || {}; } catch { s = {}; }
-  if (s.day !== today()) s = { day: today(), hints: 0, coins: 0 };
+  if (s.day !== today()) s = { day: today(), hints: 0, coins: 0, looks: 0 };
   return s;
 }
-/** How many more rewarded ads of this kind ("hints" | "coins") the player may watch today. */
+/** How many more rewarded ads of this kind ("hints" | "coins" | "looks") the player may watch today. */
 export function rewardsLeft(kind) { return Math.max(0, REWARD_CAPS[kind] - (rwState()[kind] || 0)); }
 
 /**
@@ -129,14 +131,15 @@ export function rewardsLeft(kind) { return Math.max(0, REWARD_CAPS[kind] - (rwSt
  */
 export async function showRewarded(kind) {
   if (!plugin) return "unavailable";
-  if (!rwReady) {                              // not loaded yet: try now, wait up to 8 s
-    await Promise.race([start().then(loadRewarded), new Promise(r => setTimeout(r, 8000))]);
-    if (!rwReady) return "unavailable";
+  const adId = unitOf(kind);
+  if (!rw[adId]?.ready) {                      // not loaded yet: try now, wait up to 8 s
+    await Promise.race([start().then(() => loadUnit(adId)), new Promise(r => setTimeout(r, 8000))]);
+    if (!rw[adId]?.ready) return "unavailable";
   }
-  rwReady = false;
+  rw[adId].ready = false;
   let result = "closed";
   try {
-    const item = await plugin.showRewardVideoAd();
+    const item = await plugin.showRewardVideoAd({ adId });
     if (item) {
       result = "rewarded";
       const s = rwState(); s[kind] = (s[kind] || 0) + 1; localStorage.setItem("neon_rewarded", JSON.stringify(s));
@@ -151,7 +154,7 @@ export async function showRewarded(kind) {
 
 /** Call at a break between games. Runs next() right away, or after the ad closes. */
 export function adBreak(next) {
-  if (!plugin) { next(); return; }
+  if (!plugin || noAds()) { next(); return; }
   const games = (parseInt(localStorage.getItem(K_GAMES), 10) || 0) + 1;
   localStorage.setItem(K_GAMES, String(games));
   breaks++;
