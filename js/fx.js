@@ -239,6 +239,7 @@ export function triggerFlash(color = "white") {
 
 export function setBackgroundPulse(color) {
     document.documentElement.style.setProperty('--glow', color);
+    document.documentElement.style.setProperty('--turn', color);   // not overridden by owned cells
 }
 
 // ── BLAST SKIN: SHOCKWAVE ─────────────────────────────────────────────────────
